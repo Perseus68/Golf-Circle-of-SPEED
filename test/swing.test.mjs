@@ -114,3 +114,24 @@ test('behind view: setup check passes, front setup check warns', () => {
   assert.deepEqual(setupCheck(f, 'R', 'behind'), []);
   assert.equal(setupCheck(f, 'R', 'front').length, 1);
 });
+
+test('short shoulder turn is flagged', () => {
+  const sw = one({ shoulderTurn: 30 }).r.swings[0];
+  assert.equal(sw.grades.shoulderLoad, 'work', String(sw.metrics.shoulderLoad));
+  assert.equal(one({}).r.swings[0].grades.shoulderLoad, 'good');
+});
+
+test('trail arm still bent through impact is flagged', () => {
+  const sw = one({ bentImpact: true }).r.swings[0];
+  assert.equal(sw.grades.trailArmImpactDeg, 'work', String(sw.metrics.trailArmImpactDeg));
+  assert.equal(one({}).r.swings[0].grades.trailArmImpactDeg, 'good');
+});
+
+test('slice check: clean swings show no causes, faults show the right ones', async () => {
+  const { sliceCheck } = await import('../playbook.js');
+  const names = (sw) => sliceCheck(sw.metrics, sw.grades).map((c) => c.name);
+  assert.deepEqual(names(one({}).r.swings[0]), []);
+  assert.ok(names(one({ bentImpact: true }).r.swings[0]).some((n) => /bent trail arm/.test(n)));
+  assert.deepEqual(names(behind({}).swings[0]), []);
+  assert.ok(names(behind({ inside: -0.06 }).swings[0]).some((n) => /over the top/.test(n)));
+});

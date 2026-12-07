@@ -39,14 +39,15 @@ export function makeSwing(o = {}) {
       const up = t < tAddr ? 0 : t < pk ? ease((t - tAddr) / (pk - tAddr)) : Math.max(-0.6, 1 - (t - pk) / 0.22);
       return width * Math.cos(rad(max * up));
     };
-    const shW = turn(shPk, 80, 0.16), hipW = turn(hipPk, 45, 0.09);
+    const shW = turn(shPk, o.shoulderTurn ?? 80, 0.16), hipW = turn(hipPk, 45, 0.09);
     const sway = (o.headSway ?? 0) * 0.2 * ease((t - tAddr) / (tImp - tAddr));
     const nose = { x: 0.5 - sway, y: 0.24 };
     const lS = { x: 0.5 + shW / 2, y: 0.33 }, tS = { x: 0.5 - shW / 2, y: 0.33 };
     const lH = { x: 0.5 + hipW / 2, y: 0.53 }, tH = { x: 0.5 - hipW / 2, y: 0.53 };
     // Trail elbow: straight while the hands are low, bends as they rise (or early with bendEarly).
     const bendStart = o.bendEarly ? 15 : 70;
-    const bend = Math.max(0, Math.min(1, (phi - bendStart) / 60));
+    let bend = Math.max(0, Math.min(1, (phi - bendStart) / 60));
+    if (o.bentImpact && t > tTop) bend = 1.6;
     const mE = { x: (tS.x + tW.x) / 2, y: (tS.y + tW.y) / 2 };
     const len = Math.hypot(tW.x - tS.x, tW.y - tS.y), nx = -(tW.y - tS.y) / (len || 1), ny = (tW.x - tS.x) / (len || 1);
     const bk = o.bendEarly ? 0.1 : 0.06;

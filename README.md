@@ -10,8 +10,10 @@ Film a swing on your phone from the front (face-on) or from behind (down-the-lin
 | --- | --- | --- |
 | Low and back takeaway | Angle the hands rise while moving back the first half torso length | ≤ 30° |
 | Trail arm extends early | Most bent trail elbow before the hands reach hip height | ≥ 155° |
+| Shoulders load the backswing | Shoulder width seen at the top ÷ at address (smaller = fuller turn) | ≤ 0.55 (adjustable) |
 | Arms start the downswing | Shoulders' and hips' most-turned moment vs the hands leaving the top | ≥ 0 ms (arms first) |
 | Trail hand overtakes lead hand | When the trail wrist passes the lead wrist toward the target, vs impact | −20 to +80 ms |
+| Trail arm fires through impact | Trail elbow 50 ms after impact | ≥ 160° (adjustable) |
 | Release up over the lead shoulder | Direction the trail hand travels right after passing | ≥ 45° |
 | Head stays steady | Head movement, address to impact | ≤ 0.15 torso lengths |
 | Hips stay centred | Hip slide, address to impact | ≤ 0.20 torso lengths |
@@ -38,6 +40,10 @@ Targets live in `PROFILE` at the top of `swing.js`, so they can be tuned without
 - `mp/`: MediaPipe tasks-vision 0.10.14 bundle, WASM and the lite pose model, copied from Court Load. The page loads the more accurate full pose model from Google's CDN and falls back to the bundled lite model.
 - `supabase/functions/swing-coach/`: Claude proxy, adapted from Court Load's `coach` function. Setup: [docs/claude-setup.md](docs/claude-setup.md).
 - `test/`: synthetic-swing tests. Run `npm test` (Node 20 or later, no installs).
+
+## Slice check
+
+The scorecard lists any slice causes the swing shows, from the playbook: hands and arms missing (late or no crossover), a late release from a bent trail arm, hips spinning out, and the body pulling the club across from outside. Each is read from the cues above. The Playbook tab shows every principle with the public lesson it came from; lines marked **check** are only partly backed by a public source.
 
 ## Coaching
 

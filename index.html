@@ -78,6 +78,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
   <button role="tab" data-t="swing" aria-selected="true">Swing</button>
   <button role="tab" data-t="history" aria-selected="false">History</button>
   <button role="tab" data-t="setup" aria-selected="false">Camera setup</button>
+  <button role="tab" data-t="playbook" aria-selected="false">Playbook</button>
 </nav>
 
 <main class="band"><div class="wrap">
@@ -114,6 +115,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
     <div class="sec" style="gap:14px">
       <div id="setupNotes" class="sec hide" style="gap:8px"></div>
       <div id="prio" class="prio hide"></div>
+      <div id="slice" class="card hide"></div>
       <div class="card hide" id="scoreCard"><h3 style="margin-bottom:4px">Swing scorecard</h3><div class="mets" id="mets"></div>
         <div class="facts" id="facts" style="margin-top:12px"></div></div>
       <div class="form">
@@ -169,11 +171,17 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
   <p class="note">A camera angled between the two views mixes the movements together and makes both sets of numbers less reliable.</p>
 </section>
 
+<section id="v-playbook" class="sec hide">
+  <div><h2>Playbook</h2><p class="muted" style="margin:0">Every drill and every coach answer comes from this list and nothing else. Edit <code>playbook.js</code> to change it. Lines marked <b>check</b> are only partly backed by a public lesson, so compare them with the lesson and reword them as needed.</p></div>
+  <div class="card"><h3 style="margin-bottom:8px">Principles</h3><ul id="pbList" style="margin:0;padding-left:20px;display:grid;gap:8px"></ul></div>
+  <div class="card"><h3 style="margin-bottom:8px">Why a slice happens, and what the app checks</h3><ul id="pbSlice" style="margin:0;padding-left:20px;display:grid;gap:8px"></ul></div>
+</section>
+
 </div></main>
 
 <script type="module">
 import { analyzeRun, setupCheck, metricsFor, PROFILE, targetText } from './swing.js';
-import { PLAYBOOK, playbookText } from './playbook.js';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -189,6 +197,12 @@ const TIPS = { front: 'Phone on a tripod facing you, at hand height, 3 to 4 m aw
 function tip() { $('#dropTip').textContent = TIPS[settings.view] + ' Slow motion (120 or 240 fps) gives the best timing. One clip can hold several swings.' }
 tip();
 
+function renderPlaybook() {
+  const src = (k) => { const s = SOURCES[k]; return !s ? '' : s.url ? ` <a class="note" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : ` <span class="note">${esc(s.title)}</span>` };
+  $('#pbList').innerHTML = PRINCIPLES.map((p) => typeof p === 'string' ? `<li>${esc(p)}</li>` : `<li>${p.adjustable ? '<span class="pill ok">check</span> ' : ''}${esc(p.text)}${src(p.source)}</li>`).join('');
+  $('#pbSlice').innerHTML = SLICE_CAUSES.map((c) => `<li>${esc(c.name)}. Measured by: ${c.keys.map((k) => esc([...metricsFor('front'), ...metricsFor('behind')].find((x) => x.key === k)?.name || k)).join(', ')}.${src(c.source)}</li>`).join('');
+}
+renderPlaybook();
 function show(t) { $$('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.t === t)); $$('main section').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + t)); if (t === 'history') renderHist() }
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { show(b.dataset.t); history.replaceState(null, '', '#' + b.dataset.t) } });
 
@@ -247,7 +261,7 @@ const drawState = { raf: 0 };
 async function analyze(file, slowOverride) {
   cancelAnimationFrame(drawState.raf); keyframes = null; cur = null;
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#prog').classList.remove('hide');
-  ['#review', '#swingPick', '#scoreCard', '#prio', '#setupNotes', '#swingAI'].forEach((s) => $(s).classList.add('hide'));
+  ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((s) => $(s).classList.add('hide'));
   $('#saveSwing').disabled = $('#askSwing').disabled = true;
   status('Opening video…'); $('#prog i').style.width = '0';
   if (vid.src) URL.revokeObjectURL(vid.src);
@@ -328,13 +342,15 @@ function selectSwing(i) {
 const GRADE = { good: 'On model', ok: 'Close', work: 'Work on this', na: 'Not measured' };
 function fmtVal(key, v) {
   if (v == null || !Number.isFinite(v)) return '–';
-  if (/Drift|Sway|Drop|Open|Ext/.test(key)) return r2(v);
+  if (/Drift|Sway|Drop|Open|Ext|Load/.test(key)) return r2(v);
   if (key === 'armsFirstMs' || key === 'crossoverMs') return (v > 0 ? '+' : '') + r0(v);
   return r0(v);
 }
 const EXPLAIN = {
   takeawayDeg: (v) => `Hands rose at ${r0(v)}° while moving back.`,
   trailElbowDeg: (v) => `Trail arm was at its most bent ${r0(v)}° before the hands reached hip height (180° is straight).`,
+  shoulderLoad: (v) => `Shoulder line at the top was ${r0(v * 100)}% of its width at address (smaller means a fuller turn).`,
+  trailArmImpactDeg: (v) => `Trail elbow was at ${r0(v)}° just after impact (180° is straight).`,
   armsFirstMs: (v, m) => v >= 0 ? `Arms started down ${r0(v)} ms before the body unwound.` : `The ${m.hipLagMs < m.shoulderLagMs ? 'hips' : 'shoulders'} started unwinding ${r0(-v)} ms before the arms came down.`,
   crossoverMs: (v) => v >= 0 ? `Trail hand passed the lead hand ${r0(v)} ms after impact.` : `Trail hand passed the lead hand ${r0(-v)} ms before impact.`,
   releaseDeg: (v) => `After passing, the trail hand moved at ${r0(v)}° (90° is straight up over the lead shoulder, 0° is flat around the body).`,
@@ -360,6 +376,8 @@ function renderScore(sw) {
   const el = $('#prio'); el.classList.remove('hide');
   if (!p) { el.className = 'prio good'; el.innerHTML = `<b>Every cue is on model</b><span class="muted">Keep grooving it, and film again next session to check the trend.</span>` }
   else { el.className = 'prio'; el.innerHTML = `<b>Work on: ${esc(pm.name.toLowerCase())}</b><span>${esc(pm.cue)}</span>` }
+  const sl = sliceCheck(m, g), sb = $('#slice'); sb.classList.remove('hide');
+  sb.innerHTML = `<h3 style="margin-bottom:6px">Slice check</h3>` + (sl.length ? `<ul style="margin:0;padding-left:20px">${sl.map((c) => `<li>${esc(c.name)}</li>`).join('')}</ul>` : `<span class="muted">None of the slice causes the app can see in this view showed up.</span>`);
   if (sw.warnings.length) { $('#setupNotes').innerHTML = [...clip.notes, ...sw.warnings].map((n) => `<div class="warn">${esc(n)}</div>`).join(''); $('#setupNotes').classList.remove('hide') }
   $('#finding').textContent = p ? `Work on: ${pm.name.toLowerCase()}` : 'Arms-led swing on model';
   kpis(sw);
@@ -400,7 +418,7 @@ $('#rvSpeed').addEventListener('change', (e) => { vid.playbackRate = +e.target.v
 const stepFrame = (dir) => goTo(Math.max(0, Math.min(vid.duration, vid.currentTime + dir / (clip?.fileFps || 30))));
 $('#rvBack').addEventListener('click', () => stepFrame(-1)); $('#rvFwd').addEventListener('click', () => stepFrame(1));
 new ResizeObserver(() => { sizeOverlay(); if (clip) rvDraw() }).observe(ov);
-$('#newClip').addEventListener('click', () => { vid.pause(); if (vid.src) URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); vid.load(); clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height); ['#setupNotes', '#prio', '#scoreCard', '#swingAI'].forEach((x) => $(x).classList.add('hide')); $('#saveSwing').disabled = $('#askSwing').disabled = true; $('#stage').classList.add('hide'); $('#review').classList.add('hide'); $('#swingPick').classList.add('hide'); $('#drop').classList.remove('hide'); status('') });
+$('#newClip').addEventListener('click', () => { vid.pause(); if (vid.src) URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); vid.load(); clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height); ['#setupNotes', '#prio', '#slice', '#scoreCard', '#swingAI'].forEach((x) => $(x).classList.add('hide')); $('#saveSwing').disabled = $('#askSwing').disabled = true; $('#stage').classList.add('hide'); $('#review').classList.add('hide'); $('#swingPick').classList.add('hide'); $('#drop').classList.remove('hide'); status('') });
 const onPick = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) analyze(f).catch((err) => { console.error(err); status(err.message); $('#prog').classList.add('hide') }) };
 $('#file').addEventListener('change', onPick); $('#rec').addEventListener('change', onPick);
 $('#drop').addEventListener('dragover', (e) => e.preventDefault());
@@ -418,7 +436,7 @@ async function analyzeTab() {
   let stream; try { stream = await navigator.mediaDevices.getDisplayMedia(opts) } catch (e) { status('No tab was shared.'); return }
   const rate = +$('#tabSpeed').value || 1;
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#tabStop').classList.remove('hide');
-  ['#review', '#swingPick', '#scoreCard', '#prio', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
+  ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
   clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height);
   vid.removeAttribute('src'); vid.srcObject = stream; await vid.play().catch(() => { });
   const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
@@ -500,6 +518,7 @@ Measured from video (estimates from one phone camera):
 ${lines.join('\n')}
 - Peak hand speed: ${r0(m.peakHandSpeed * 10) / 10} torso lengths/s; tempo ${m.tempo ? r0(m.tempo * 10) / 10 : '–'}:1; downswing ${r0(m.downswingS * 1000)} ms
 Top priority picked by the app: ${sw.priority || 'none, every cue on model'}.
+Slice causes seen: ${sliceCheck(m, sw.grades).map((c) => c.name).join('; ') || 'none'}.
 ${trend}`;
 }
 const COACH_RULES = `You are a golf coach who teaches ONLY the swing model in the playbook below. Use only its principles, faults, drills and feels. Never suggest ground forces, a rigid straight lead arm, firing or clearing the hips, or any drill that is not in the playbook. If the playbook has nothing for something, say so instead of inventing advice.
@@ -511,8 +530,9 @@ function coachPrompt(sw, withImages) {
 function playbookAdvice(sw) {
   const METRICS = metricsFor(clip.view), work = METRICS.filter(({ key }) => sw.grades[key] === 'work'), ok = METRICS.filter(({ key }) => sw.grades[key] === 'ok');
   const pick = sw.priority ? [METRICS.find((x) => x.key === sw.priority), ...work.filter((x) => x.key !== sw.priority)].slice(0, 2) : [];
-  if (!pick.length) return 'Every cue is on model. Keep grooving it and film again next session to check the trend.' + (ok.length ? `\n\nClosest to slipping: ${ok.map((x) => x.name.toLowerCase()).join(', ')}.` : '');
-  return pick.map((x, i) => { const e = PLAYBOOK[x.key]; return `${i ? 'Next' : 'Work on'}: ${x.name}\n${e.fault}\nDrill: ${e.drill}\nFeel: ${e.feel}` }).join('\n\n');
+  const sl = sliceCheck(sw.metrics, sw.grades), sliceTxt = sl.length ? '\n\nSlice risk: ' + sl.map((c) => c.name.toLowerCase()).join('; ') + '.' : '';
+  if (!pick.length) return 'Every cue is on model. Keep grooving it and film again next session to check the trend.' + (ok.length ? `\n\nClosest to slipping: ${ok.map((x) => x.name.toLowerCase()).join(', ')}.` : '') + sliceTxt;
+  return pick.map((x, i) => { const e = PLAYBOOK[x.key]; return `${i ? 'Next' : 'Work on'}: ${x.name}\n${e.fault}\nDrill: ${e.drill}\nFeel: ${e.feel}` }).join('\n\n') + sliceTxt;
 }
 
 /* Ollama on this computer. The page must run on this computer too (http://localhost:…), which Ollama allows by default. */
@@ -568,7 +588,7 @@ $('#askSwing').addEventListener('click', async () => {
 
 /* ---------- boot ---------- */
 kpis(null);
-{ const h = location.hash.slice(1); if (['swing', 'history', 'setup'].includes(h)) show(h) }
+{ const h = location.hash.slice(1); if (['swing', 'history', 'setup', 'playbook'].includes(h)) show(h) }
 coachUi();
 (async () => { try { const s = typeof claude !== 'undefined' && await claude.use('sample'); if (s) sampleFn = s; else useProxy() } catch (e) { useProxy() } coachUi() })();
 // Test hook: show results for landmark frames without a video (used by the browser smoke test).
