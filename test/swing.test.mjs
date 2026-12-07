@@ -77,3 +77,40 @@ test('two swings in one clip', () => {
 test('setup check passes a good face-on clip', () => {
   assert.deepEqual(setupCheck(makeSwing({}).frames), []);
 });
+
+import { makeBehindSwing } from './synthetic.mjs';
+const behind = (o) => analyzeRun(makeBehindSwing(o).frames, { hand: o?.hand ?? 'R', view: 'behind' });
+
+test('behind view: inside drop and outward path grade well', () => {
+  const sw = behind({}).swings[0];
+  console.log(JSON.stringify(sw.metrics, (k, v) => typeof v === 'number' ? +v.toFixed(2) : v));
+  assert.equal(sw.grades.insideDrop, 'good', String(sw.metrics.insideDrop));
+  assert.equal(sw.grades.pathOutDeg, 'good', String(sw.metrics.pathOutDeg));
+  assert.equal(sw.grades.shoulderOpen, 'good');
+  assert.equal(sw.grades.earlyExt, 'good');
+  assert.equal(sw.priority, null);
+});
+
+test('behind view: over the top is flagged first', () => {
+  const sw = behind({ inside: -0.06 }).swings[0];
+  assert.equal(sw.grades.insideDrop, 'work', String(sw.metrics.insideDrop));
+  assert.equal(sw.priority, 'insideDrop');
+});
+
+test('behind view: open shoulders, spinning hips and early extension are flagged', () => {
+  const sw = behind({ shoulderOpen: 0.08, hipOpen: 0.1, thrust: 0.06 }).swings[0];
+  assert.equal(sw.grades.shoulderOpen, 'work', String(sw.metrics.shoulderOpen));
+  assert.equal(sw.grades.hipOpen, 'work', String(sw.metrics.hipOpen));
+  assert.equal(sw.grades.earlyExt, 'work', String(sw.metrics.earlyExt));
+});
+
+test('behind view: left-handed mirror matches', () => {
+  const a = behind({}).swings[0].metrics, b = behind({ hand: 'L' }).swings[0].metrics;
+  for (const k of ['insideDrop', 'pathOutDeg', 'shoulderOpen', 'earlyExt']) assert.ok(Math.abs(a[k] - b[k]) < 1e-6, k);
+});
+
+test('behind view: setup check passes, front setup check warns', () => {
+  const f = makeBehindSwing({}).frames;
+  assert.deepEqual(setupCheck(f, 'R', 'behind'), []);
+  assert.equal(setupCheck(f, 'R', 'front').length, 1);
+});

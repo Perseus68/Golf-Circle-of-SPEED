@@ -64,3 +64,40 @@ export function makeSwing(o = {}) {
   }
   return { frames, times: { address: tAddr, top: tTop, impact: tImp, cross: tCross } };
 }
+
+/**
+ * Behind (down-the-line) view of a right-hander: golfer on the left, ball to the right.
+ * opts: fps, hand, inside (how far the hands drop inside on the way down, image units; negative = over the top),
+ * shoulderOpen / hipOpen (extra apparent width at impact), thrust (hips move toward the ball by impact)
+ */
+export function makeBehindSwing(o = {}) {
+  const fps = o.fps ?? 120, hand = o.hand ?? 'R', inside = o.inside ?? 0.05;
+  const tAddr = 0.6, tTop = tAddr + 0.85, tImp = tTop + 0.27, tFin = tImp + 0.45, tBack = tFin + 0.4, tEnd = tBack + 1.6;
+  const A = { x: 0.55, y: 0.62 }, TOP = { x: 0.47, y: 0.22 }, FIN = { x: 0.45, y: 0.2 };
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const frames = [];
+  for (let i = 0; i / fps <= tEnd; i++) {
+    const t = i / fps;
+    let h;
+    if (t < tAddr) h = A;
+    else if (t < tTop) { const u = ease((t - tAddr) / (tTop - tAddr)); h = { x: lerp(A.x, TOP.x, u), y: lerp(A.y, TOP.y, u) } }
+    else if (t < tImp) { const w = ((t - tTop) / (tImp - tTop)) ** 2; h = { x: lerp(TOP.x, A.x, w) - inside * Math.sin(Math.PI * w), y: lerp(TOP.y, A.y, w) } }
+    else if (t < tFin) { const u = Math.sin((t - tImp) / (tFin - tImp) * Math.PI / 2); h = { x: lerp(A.x, FIN.x, u), y: lerp(A.y, FIN.y, u) } }
+    else if (t < tBack) h = FIN;
+    else { const u = ease((t - tBack) / 1.1); h = { x: lerp(FIN.x, A.x, u), y: lerp(FIN.y, A.y, u) } }
+    const k = t < tAddr ? 0 : t < tImp ? ease((t - tAddr) / (tImp - tAddr)) : 1;
+    const shW = 0.03 + (o.shoulderOpen ?? 0) * k * (t > tTop ? 1 : 0), hipW = 0.03 + (o.hipOpen ?? 0) * k * (t > tTop ? 1 : 0);
+    const hx = 0.4 + (o.thrust ?? 0) * k;
+    const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.9 }));
+    const put = (j, p) => { lm[j] = { x: p.x, y: p.y, visibility: 0.95 } };
+    put(0, { x: 0.46, y: 0.24 });
+    put(11, { x: 0.42 + shW / 2, y: 0.33 }); put(12, { x: 0.42 - shW / 2, y: 0.33 });
+    put(13, { x: (0.43 + h.x) / 2, y: (0.33 + h.y) / 2 }); put(14, { x: (0.41 + h.x) / 2, y: (0.33 + h.y) / 2 });
+    put(15, { x: h.x + 0.005, y: h.y }); put(16, { x: h.x - 0.005, y: h.y + 0.01 }); put(19, lm[15]); put(20, lm[16]);
+    put(23, { x: hx + hipW / 2, y: 0.5 }); put(24, { x: hx - hipW / 2, y: 0.5 });
+    put(25, { x: 0.45, y: 0.7 }); put(26, { x: 0.43, y: 0.7 }); put(27, { x: 0.42, y: 0.88 }); put(28, { x: 0.4, y: 0.88 });
+    if (hand === 'L') for (let j = 0; j < 33; j++) lm[j] = { ...lm[j], x: 1 - lm[j].x };
+    frames.push({ t, lm });
+  }
+  return { frames, times: { address: tAddr, top: tTop, impact: tImp } };
+}

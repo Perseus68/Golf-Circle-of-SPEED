@@ -1,11 +1,15 @@
 // Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
 // Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
 //
+// Two camera views: 'front' (face-on) and 'behind' (down-the-line, camera behind the hands
+// looking at the target). Each view has its own metrics.
+//
 // Input frames: [{t, lm}] where t is REAL time in seconds (slow-motion already undone)
 // and lm is the 33 MediaPipe pose landmarks [{x, y, visibility}] in 0..1 image coordinates
 // (x to the right, y down), or null when no body was found.
 //
-// Everything is converted to "canonical" coordinates first: x grows toward the target and
+// Everything is converted to "canonical" coordinates first: x grows toward the target (front view)
+// or toward the ball, away from the golfer (behind view), and
 // "lead"/"trail" replace left/right, so a left-handed golfer is handled by the same code.
 // Distances are in torso lengths (shoulder midpoint to hip midpoint), so the numbers do not
 // depend on how far away the camera stands.
@@ -19,13 +23,19 @@ export const PROFILE = {
   releaseDeg:    { good: 45,  ok: 30,  better: 'high' }, // after crossover: up over the lead shoulder vs around the body
   headDrift:     { good: 0.15, ok: 0.25, better: 'low' }, // torso lengths
   hipSway:       { good: 0.20, ok: 0.35, better: 'low' }, // torso lengths
+  // Behind view (first-guess targets: tune them with real swings)
+  insideDrop:    { good: 0.05, ok: -0.05, better: 'high' }, // hands lower/closer to the body coming down than going up, at hip height
+  pathOutDeg:    { good: [25, 60], ok: [15, 70], better: 'range' }, // hands travel out toward the ball, hip height to impact
+  shoulderOpen:  { good: 0.15, ok: 0.30, better: 'low' }, // shoulders opened at impact vs address, torso lengths
+  hipOpen:       { good: 0.25, ok: 0.40, better: 'low' }, // hips opened at impact vs address
+  earlyExt:      { good: 0.10, ok: 0.20, better: 'low' }, // hips moved toward the ball, address to impact
   // Detection settings
   minPeakSpeed: 6,    // torso lengths per second: slower hand peaks are not counted as swings
   stillSpeed: 1.0,    // below this the hands count as still (address)
   minGap: 1.2,        // seconds between swings
 };
 
-export const METRICS = [
+export const METRICS_FRONT = [
   { key: 'takeawayDeg',   name: 'Low and back takeaway', unit: '°',
     cue: 'Hands travel back low, close to the ground, before they lift.' },
   { key: 'trailElbowDeg', name: 'Trail arm extends early', unit: '°',
@@ -42,6 +52,23 @@ export const METRICS = [
     cue: 'Hips turn in place rather than sliding toward or away from the target.' },
 ];
 
+export const METRICS_BEHIND = [
+  { key: 'insideDrop', name: 'Hands drop inside', unit: ' torso lengths',
+    cue: 'Coming down, the hands drop lower and closer to the body than they went up, never out over the top.' },
+  { key: 'pathOutDeg', name: 'Path swings out to the ball', unit: '°',
+    cue: 'From hip height the hands swing out toward the ball, inside-out, then straighten as the body turns.' },
+  { key: 'shoulderOpen', name: 'Shoulders not open at impact', unit: ' torso lengths',
+    cue: 'Shoulders arrive close to square at impact; the arms, not the shoulders, deliver the club.' },
+  { key: 'hipOpen', name: 'Hips not spinning out', unit: ' torso lengths',
+    cue: 'Hips turn but do not over-rotate before the arms arrive.' },
+  { key: 'earlyExt', name: 'Hips stay back', unit: ' torso lengths',
+    cue: 'Hips stay back instead of thrusting toward the ball, so the arms have room to swing out.' },
+  { key: 'headDrift', name: 'Head stays steady', unit: ' torso lengths',
+    cue: 'The body stabilises: head stays in place while the arms swing.' },
+];
+export const metricsFor = (view) => (view === 'behind' ? METRICS_BEHIND : METRICS_FRONT);
+export const METRICS = METRICS_FRONT;
+
 const LEFT = { sh: 11, el: 13, wr: 15, idx: 19, hip: 23, ank: 27 };
 const RIGHT = { sh: 12, el: 14, wr: 16, idx: 20, hip: 24, ank: 28 };
 
@@ -57,6 +84,7 @@ function angleAt(a, b, c) { // angle ABC in degrees
 
 /** Convert one frame of landmarks to canonical points. hand: 'R' or 'L'. */
 export function canon(lm, hand = 'R') {
+  // Front view: a right-hander's target is image right. Behind view: a right-hander's ball is image right.
   const flip = hand === 'L';
   const P = (i) => ({ x: flip ? 1 - lm[i].x : lm[i].x, y: lm[i].y, v: lm[i].visibility ?? 1 });
   // Right-handed golfer facing the camera: lead side is the body's left.
@@ -162,14 +190,14 @@ function grade(key, v, profile) {
 }
 
 export function targetText(key, profile = PROFILE) {
-  const r = profile[key], u = METRICS.find((m) => m.key === key)?.unit || '';
+  const r = profile[key], u = [...METRICS_FRONT, ...METRICS_BEHIND].find((m) => m.key === key)?.unit || '';
   if (!r) return '';
   if (r.better === 'range') return `${r.good[0]} to ${r.good[1]}${u}`;
   return `${r.better === 'low' ? '≤' : '≥'} ${r.good}${u}`;
 }
 
 /** Measure one swing. */
-export function measure(s, sw, profile = PROFILE) {
+export function measure(s, sw, profile = PROFILE, view = 'front') {
   const { addr, top, impact, fin } = sw;
   const T = (i) => s.t[i];
   const m = {};
@@ -230,9 +258,11 @@ export function measure(s, sw, profile = PROFILE) {
   m.downswingS = T(impact) - T(top);
   m.tempo = m.downswingS > 0 ? m.backswingS / m.downswingS : null;
 
+  if (view === 'behind') measureBehind(s, sw, m);
+  const list = metricsFor(view);
   const grades = {};
-  for (const { key } of METRICS) grades[key] = grade(key, m[key], profile);
-  const order = METRICS.map((x) => x.key);
+  for (const { key } of list) grades[key] = grade(key, m[key], profile);
+  const order = list.map((x) => x.key);
   const priority = order.find((k) => grades[k] === 'work') || order.find((k) => grades[k] === 'ok') || null;
   const warnings = [];
   if (!sw.addressFound) warnings.push('No still address position found before this swing; takeaway numbers are less reliable.');
@@ -245,8 +275,23 @@ export function measure(s, sw, profile = PROFILE) {
   };
 }
 
-/** Check that the camera setup suits face-on analysis. */
-export function setupCheck(frames, hand = 'R') {
+/** Behind-view metrics (down-the-line). x grows toward the ball, away from the golfer. */
+function measureBehind(s, sw, m) {
+  const { addr, top, impact } = sw;
+  let up = addr; while (up < top && s.hy[up] > s.hipY[up]) up++;          // hands reach hip height going up
+  let dn = top; while (dn < impact && s.hy[dn] < s.hipY[dn]) dn++;        // and coming down
+  m.insideDrop = up < top && dn < impact ? (s.hx[up] - s.hx[dn]) / s.S : null;
+  const dx = s.hx[impact] - s.hx[dn], dy = s.hy[impact] - s.hy[dn];
+  m.pathOutDeg = dn < impact && Math.hypot(dx, dy) > 0.1 * s.S ? deg(Math.atan2(dx, dy)) : null;
+  m.shoulderOpen = (s.shW[impact] - s.shW[addr]) / s.S;
+  m.hipOpen = (s.hipW[impact] - s.hipW[addr]) / s.S;
+  let ext = 0;
+  for (let i = addr; i <= impact; i++) ext = Math.max(ext, (s.hipX[i] - s.hipX[addr]) / s.S);
+  m.earlyExt = ext;
+}
+
+/** Check that the camera setup suits the chosen view. */
+export function setupCheck(frames, hand = 'R', view = 'front') {
   const ps = frames.filter((f) => f.lm).map((f) => ({ lm: f.lm, p: canon(f.lm, hand) }));
   const notes = [];
   if (!ps.length) return ['No golfer was found in the video.'];
@@ -255,13 +300,14 @@ export function setupCheck(frames, hand = 'R') {
   const h = median(ps.map(({ p }) => (p.lA.y + p.tA.y) / 2 - p.nose.y));
   if (h < 0.4) notes.push('The golfer is small in the frame. Move the camera closer (golfer about two thirds of the frame height).');
   const w = median(ps.slice(0, Math.max(3, Math.round(ps.length / 10))).map(({ p }) => Math.abs(p.lS.x - p.tS.x) / (p.torso || 1)));
-  if (w < 0.45) notes.push('The shoulders look narrow at address, so the camera may be behind or angled. Face-on means square to the golfer, level with the hands.');
+  if (view === 'front' && w < 0.45) notes.push('The shoulders look narrow at address, so the camera may be behind or angled. Face-on means square to the golfer, level with the hands. For a camera behind the golfer, choose the Behind view.');
+  if (view === 'behind' && w > 0.6) notes.push('The shoulders look wide at address, so the camera may be in front of the golfer. Behind means the camera looks past your hands toward the target. For a camera facing you, choose the Front view.');
   return notes;
 }
 
 /** Full analysis of one continuous run of frames. */
-export function analyzeRun(frames, { hand = 'R', profile = PROFILE } = {}) {
+export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'front' } = {}) {
   const s = series(frames, hand);
   if (!s) return { s: null, swings: [] };
-  return { s, swings: findSwings(s, profile).map((sw) => measure(s, sw, profile)) };
+  return { s, swings: findSwings(s, profile).map((sw) => measure(s, sw, profile, view)) };
 }

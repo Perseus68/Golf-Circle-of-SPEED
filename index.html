@@ -71,7 +71,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 <body>
 <header class="band top"><div class="wrap">
   <h1 id="finding">Circle of Speed</h1>
-  <p id="sub">Film a face-on swing. See whether your arms lead, your trail hand passes your lead hand, and your body stays steady, then get one thing to work on.</p>
+  <p id="sub">Film your swing from the front or from behind. See whether your arms lead, your path swings inside-out, your trail hand passes your lead hand, and your body stays steady, then get one thing to work on.</p>
   <div class="kpis" id="kpis"></div>
 </div></header>
 <nav role="tablist" id="tabs">
@@ -86,15 +86,16 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
   <div class="vid">
     <div class="sec" style="gap:12px">
       <div class="form">
+        <label>Camera<select id="view"><option value="front">Front (face-on)</option><option value="behind">Behind (down-the-line)</option></select></label>
         <label>Golfer<select id="hand"><option value="R">Right-handed</option><option value="L">Left-handed</option></select></label>
         <label>Video speed<select id="slow"><option value="1">Real time</option><option value="2">Slowed 2×</option><option value="4">Slowed 4×</option><option value="8">Slowed 8×</option></select></label>
         <label>Detail<select id="detail"><option value="60">Standard (60 fps)</option><option value="120" selected>High (120 fps)</option><option value="999">Every frame (slow)</option></select></label>
         <label>Your height (cm)<input id="height" type="number" inputmode="numeric" min="120" max="230" placeholder="optional"></label>
       </div>
       <div class="drop" id="drop">
-        <b>Record or pick a face-on swing video</b>
+        <b>Record or pick a swing video</b>
         <div class="bar" style="justify-content:center"><label class="btn" style="color:var(--ink);position:relative">Record video<input id="rec" type="file" accept="video/*" capture="environment" class="vh"></label><label class="btn" style="color:var(--ink);position:relative">Choose a video<input id="file" type="file" accept="video/*" class="vh"></label></div>
-        <span class="note">Phone on a tripod facing you, at hand height, 3 to 4 m away, whole body and club in frame. Slow motion (120 or 240 fps) gives the best timing. One clip can hold several swings.</span>
+        <span class="note" id="dropTip"></span>
       </div>
       <div class="stage hide" id="stage"><video id="vid" playsinline muted></video><canvas id="ov"></canvas></div>
       <div class="prog hide" id="prog"><i></i></div>
@@ -102,7 +103,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
       <div id="review" class="sec hide" style="gap:8px">
         <div class="bar"><button id="rvBack" type="button" aria-label="Back one frame">◀ Frame</button><button id="rvPlay" class="pri" type="button">Play</button><button id="rvFwd" type="button" aria-label="Forward one frame">Frame ▶</button><label class="chk">Speed<select id="rvSpeed"><option value=".125">⅛×</option><option value=".25" selected>¼×</option><option value=".5">½×</option><option value="1">1×</option></select></label><span class="note" id="rvTime"></span></div>
         <div class="bar" id="phases"></div>
-        <div class="legend"><span><i style="background:var(--back)"></i>Backswing</span><span><i style="background:var(--down)"></i>Downswing</span><span><i style="background:var(--gold)"></i>Follow-through</span><span><i style="background:#fff;outline:1px solid var(--line)"></i>Trail hand passes lead hand</span></div>
+        <div class="legend"><span><i style="background:var(--back)"></i>Backswing</span><span><i style="background:var(--down)"></i>Downswing</span><span><i style="background:var(--gold)"></i>Follow-through</span><span id="lgCross"><i style="background:#fff;outline:1px solid var(--line)"></i>Trail hand passes lead hand</span></div>
         <button id="newClip" type="button" style="justify-self:start">Analyse another video</button>
       </div>
       <div class="note" id="vstatus" aria-live="polite"></div>
@@ -126,26 +127,29 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <section id="v-history" class="sec hide">
   <div><h2>Saved swings</h2><p class="muted" style="margin:0" id="histNote">Save swings from the Swing tab to see your trend here.</p></div>
-  <div class="scroll"><table id="histT"></table></div>
+  <div id="histT"></div>
   <div class="bar"><button id="clearHist" type="button">Clear history</button></div>
 </section>
 
 <section id="v-setup" class="sec hide">
-  <div><h2>Camera setup</h2><p class="muted" style="margin:0">Face-on view: the camera looks straight at you, square to the target line. This view measures the takeaway, the trail arm, the sequence, the hand crossover and how steady you stay.</p></div>
+  <div><h2>Camera setup</h2><p class="muted" style="margin:0">Two views, one swing each. <b>Front</b> measures the takeaway, the trail arm, the sequence, the hand crossover and how steady you stay. <b>Behind</b> measures the inside-out path and whether the shoulders and hips open too early. Film both for the full picture.</p></div>
   <div class="guide">
-    <div class="card"><h3 style="margin-bottom:8px">From above</h3>
-      <svg viewBox="0 0 300 200" role="img" aria-label="Top view: the camera stands 3 to 4 metres in front of the golfer, square to the target line, centred on the ball.">
-        <line x1="20" y1="60" x2="280" y2="60" stroke="currentColor" stroke-dasharray="6 6" opacity=".5"/><text x="280" y="50" font-size="12" text-anchor="end" fill="currentColor">target line →</text>
-        <circle cx="150" cy="60" r="5" fill="#f2b705"/><text x="150" y="82" font-size="12" text-anchor="middle" fill="currentColor">ball</text>
-        <ellipse cx="150" cy="30" rx="22" ry="12" fill="#1f7a4d"/><text x="150" y="16" font-size="12" text-anchor="middle" fill="currentColor">golfer</text>
-        <rect x="138" y="160" width="24" height="16" rx="3" fill="currentColor"/><text x="150" y="194" font-size="12" text-anchor="middle" fill="currentColor">phone</text>
-        <line x1="150" y1="150" x2="150" y2="92" stroke="currentColor" marker-end="url(#a)"/><text x="160" y="125" font-size="12" fill="currentColor">3 to 4 m</text>
+    <div class="card"><h3 style="margin-bottom:8px">Where the phone goes (from above)</h3>
+      <svg viewBox="0 0 300 230" role="img" aria-label="Top view. Front: phone 3 to 4 metres in front of the golfer, square to the target line. Behind: phone 3 to 4 metres behind the golfer's hands, looking along the target line.">
         <defs><marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <line x1="60" y1="80" x2="290" y2="80" stroke="currentColor" stroke-dasharray="6 6" opacity=".5"/><text x="290" y="70" font-size="12" text-anchor="end" fill="currentColor">target →</text>
+        <circle cx="170" cy="80" r="5" fill="#f2b705"/><text x="170" y="100" font-size="12" text-anchor="middle" fill="currentColor">ball</text>
+        <ellipse cx="170" cy="48" rx="22" ry="12" fill="#1f7a4d"/><text x="170" y="30" font-size="12" text-anchor="middle" fill="currentColor">golfer</text>
+        <rect x="158" y="190" width="24" height="16" rx="3" fill="currentColor"/><text x="170" y="224" font-size="12" text-anchor="middle" fill="currentColor">Front</text>
+        <line x1="170" y1="182" x2="170" y2="110" stroke="currentColor" marker-end="url(#a)"/><text x="178" y="150" font-size="12" fill="currentColor">3 to 4 m</text>
+        <rect x="14" y="52" width="16" height="24" rx="3" fill="currentColor"/><text x="22" y="98" font-size="12" text-anchor="middle" fill="currentColor">Behind</text>
+        <line x1="36" y1="64" x2="140" y2="64" stroke="currentColor" marker-end="url(#a)"/><text x="88" y="56" font-size="12" text-anchor="middle" fill="currentColor">on the hand line</text>
       </svg></div>
-    <div class="card"><h3 style="margin-bottom:8px">Checklist</h3>
+    <div class="card"><h3 style="margin-bottom:8px">Both views</h3>
       <ul style="margin:0;padding-left:20px;display:grid;gap:6px">
-        <li>Tripod at your hand height at address, lens level.</li>
-        <li>Centred on the ball, square to the target line.</li>
+        <li>Tripod at your hand height at address, lens level, 3 to 4 m away.</li>
+        <li><b>Front:</b> centred on the ball, square to the target line.</li>
+        <li><b>Behind:</b> on the line through your hands (not the ball), pointing at the target.</li>
         <li>Whole body, club head and finish in frame. Portrait works well.</li>
         <li>Slow motion: 120 or 240 fps. At 30 fps the downswing is only 7 or 8 frames.</li>
         <li>Bright light and a plain background give the tracker crisp wrists.</li>
@@ -153,13 +157,13 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
         <li>If your phone saves slow motion as a slowed-down video, set "Video speed" to match (iPhone 240 fps is usually 8×).</li>
       </ul></div>
   </div>
-  <p class="note">A down-the-line view (for the inside-out path) comes in a later version.</p>
+  <p class="note">A camera angled between the two views mixes the movements together and makes both sets of numbers less reliable.</p>
 </section>
 
 </div></main>
 
 <script type="module">
-import { analyzeRun, setupCheck, METRICS, PROFILE, targetText } from './swing.js';
+import { analyzeRun, setupCheck, metricsFor, PROFILE, targetText } from './swing.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -168,9 +172,12 @@ const r0 = (v) => Math.round(v), r2 = (v) => Math.round(v * 100) / 100;
 /* ---------- saved settings and history (this device only) ---------- */
 const SKEY = 'cos.settings.v1', HKEY = 'cos.history.v1';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch (e) { return d } };
-let settings = load(SKEY, { hand: 'R', slow: '1', detail: '120', height: '' });
+let settings = { view: 'front', hand: 'R', slow: '1', detail: '120', height: '', ...load(SKEY, {}) };
 let hist = load(HKEY, []);
-for (const k of ['hand', 'slow', 'detail', 'height']) { $('#' + k).value = settings[k] ?? ''; $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.value; localStorage.setItem(SKEY, JSON.stringify(settings)) }) }
+for (const k of ['view', 'hand', 'slow', 'detail', 'height']) { $('#' + k).value = settings[k] ?? ''; $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.value; localStorage.setItem(SKEY, JSON.stringify(settings)); if (k === 'view') tip() }) }
+const TIPS = { front: 'Phone on a tripod facing you, at hand height, 3 to 4 m away, whole body and club in frame.', behind: 'Phone on a tripod behind you, on the line through your hands, pointing at the target, at hand height.' };
+function tip() { $('#dropTip').textContent = TIPS[settings.view] + ' Slow motion (120 or 240 fps) gives the best timing. One clip can hold several swings.' }
+tip();
 
 function show(t) { $$('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.t === t)); $$('main section').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + t)); if (t === 'history') renderHist() }
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { show(b.dataset.t); history.replaceState(null, '', '#' + b.dataset.t) } });
@@ -239,7 +246,7 @@ async function analyze(file) {
   const lm = await getPose();
   status('Checking the frame rate…');
   const fileFps = await detectFps(); vid.playbackRate = 1;
-  const slow = +settings.slow || 1, hand = settings.hand || 'R';
+  const slow = +settings.slow || 1, hand = settings.hand || 'R', view = settings.view || 'front';
   const cap = +settings.detail || 120, fpsA = Math.min(fileFps, cap);
   const dur = Math.min(vid.duration || 0, 180);
   let ts = 0; let prev = null;
@@ -274,12 +281,12 @@ async function analyze(file) {
       frames.push({ t: vt / slow, vt, lm: p });
       if (++done % 10 === 0) { $('#prog i').style.width = (30 * (dur / slow > 8) + done / total * (100 - 30 * (dur / slow > 8))) + '%'; status(`Tracking your swing: frame ${done} of ${total}…`); drawFrame(p) }
     }
-    const res = analyzeRun(frames, { hand });
+    const res = analyzeRun(frames, { hand, view });
     runs.push({ frames, rows: frames.filter((f) => f.lm), ...res });
   }
   $('#prog').classList.add('hide');
   const swings = runs.flatMap((run) => run.swings.map((sw) => ({ ...sw, run })));
-  clip = { runs, swings, slow, hand, fileFps, fpsA, notes: setupCheck(runs.flatMap((r) => r.frames), hand), all: runs.flatMap((r) => r.frames).sort((x, y) => x.vt - y.vt) };
+  clip = { runs, swings, slow, hand, view, fileFps, fpsA, notes: setupCheck(runs.flatMap((r) => r.frames), hand, view), all: runs.flatMap((r) => r.frames).sort((x, y) => x.vt - y.vt) };
   $('#review').classList.remove('hide');
   if (clip.notes.length) { $('#setupNotes').innerHTML = clip.notes.map((n) => `<div class="warn">${esc(n)}</div>`).join(''); $('#setupNotes').classList.remove('hide') }
   if (!swings.length) { status('No full swing found. Make sure the whole body and club are in frame, and set "Video speed" if this is a slowed-down slow-motion video.'); return }
@@ -294,7 +301,8 @@ function selectSwing(i) {
   $$('#swingPick button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.sw === i));
   renderScore(cur);
   const rows = cur.run.rows, ix = cur.idx;
-  const ph = [['Address', ix.addr], ['Top', ix.top], ['Impact', ix.impact], ...(ix.cross >= 0 ? [['Hands pass', ix.cross]] : []), ['Finish', ix.fin]];
+  const ph = [['Address', ix.addr], ['Top', ix.top], ['Impact', ix.impact], ...(ix.cross >= 0 && clip.view === 'front' ? [['Hands pass', ix.cross]] : []), ['Finish', ix.fin]];
+  $('#lgCross').classList.toggle('hide', clip.view !== 'front');
   $('#phases').innerHTML = '<span class="note">Jump to:</span>' + ph.map(([n, k]) => `<button type="button" data-vt="${rows[k].vt}">${n}</button>`).join('');
   $('#saveSwing').disabled = false; $('#askSwing').disabled = false; $('#swingAI').classList.add('hide');
   goTo(rows[ix.addr].vt);
@@ -304,7 +312,7 @@ function selectSwing(i) {
 const GRADE = { good: 'On model', ok: 'Close', work: 'Work on this', na: 'Not measured' };
 function fmtVal(key, v) {
   if (v == null || !Number.isFinite(v)) return '–';
-  if (key === 'headDrift' || key === 'hipSway') return r2(v);
+  if (/Drift|Sway|Drop|Open|Ext/.test(key)) return r2(v);
   if (key === 'armsFirstMs' || key === 'crossoverMs') return (v > 0 ? '+' : '') + r0(v);
   return r0(v);
 }
@@ -316,16 +324,21 @@ const EXPLAIN = {
   releaseDeg: (v) => `After passing, the trail hand moved at ${r0(v)}° (90° is straight up over the lead shoulder, 0° is flat around the body).`,
   headDrift: (v) => `Head moved ${r2(v)} torso lengths from address to impact.`,
   hipSway: (v) => `Hips slid ${r2(v)} torso lengths from address to impact.`,
+  insideDrop: (v) => v >= 0 ? `At hip height the hands came down ${r2(v)} torso lengths inside where they went up.` : `At hip height the hands came down ${r2(-v)} torso lengths outside where they went up (over the top).`,
+  pathOutDeg: (v) => `From hip height to impact the hands travelled out toward the ball at ${r0(v)}° from straight down.`,
+  shoulderOpen: (v) => `Shoulders were ${r2(Math.max(0, v))} torso lengths more open at impact than at address.`,
+  hipOpen: (v) => `Hips were ${r2(Math.max(0, v))} torso lengths more open at impact than at address.`,
+  earlyExt: (v) => `Hips moved ${r2(v)} torso lengths toward the ball before impact.`,
 };
 function renderScore(sw) {
-  const m = sw.metrics, g = sw.grades;
+  const m = sw.metrics, g = sw.grades, METRICS = metricsFor(clip.view);
   $('#mets').innerHTML = METRICS.map(({ key, name, unit, cue }) => {
     const v = m[key], gr = g[key];
     const why = v == null ? (key === 'crossoverMs' ? 'The trail hand never passed the lead hand on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
     return `<div class="met"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span></div><div class="v">${fmtVal(key, v)}<span class="note">${v == null ? '' : esc(unit)}</span></div><div class="c">${esc(why)} Target ${esc(targetText(key))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
-  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span><span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span><span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
+  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
   $('#scoreCard').classList.remove('hide');
   const p = sw.priority, pm = METRICS.find((x) => x.key === p);
   const el = $('#prio'); el.classList.remove('hide');
@@ -336,8 +349,8 @@ function renderScore(sw) {
   kpis(sw);
 }
 function kpis(sw) {
-  const m = sw?.metrics, good = sw ? Object.values(sw.grades).filter((x) => x === 'good').length : null;
-  $('#kpis').innerHTML = (sw ? `<div class="kpi"><b>${good} of ${METRICS.length}</b><span>cues on model</span></div><div class="kpi"><b>${m.armsFirstMs >= 0 ? 'Arms' : 'Body'}</b><span>start the downswing</span></div>` : '') + `<div class="kpi"><b>${hist.length}</b><span>swings saved</span></div>`;
+  const METRICS = metricsFor(clip?.view), m = sw?.metrics, good = sw ? Object.values(sw.grades).filter((x) => x === 'good').length : null;
+  $('#kpis').innerHTML = (sw ? `<div class="kpi"><b>${good} of ${METRICS.length}</b><span>cues on model</span></div>${clip?.view === 'behind' ? `<div class="kpi"><b>${m.insideDrop == null ? '–' : m.insideDrop >= 0 ? 'Inside' : 'Over the top'}</b><span>downswing path</span></div>` : `<div class="kpi"><b>${m.armsFirstMs >= 0 ? 'Arms' : 'Body'}</b><span>start the downswing</span></div>`}` : '') + `<div class="kpi"><b>${hist.length}</b><span>swings saved</span></div>`;
 }
 
 /* ---------- review: slow motion with the skeleton and the hand path ---------- */
@@ -352,7 +365,7 @@ function drawFrame(lm) {
     const rows = cur.run.rows, ix = cur.idx;
     const seg = (a, b, col) => { octx.strokeStyle = col; octx.lineWidth = 3 * d; octx.beginPath(); for (let i = a; i <= b; i++) { const q = rows[i].lm, [x, y] = P({ x: (q[15].x + q[16].x) / 2, y: (q[15].y + q[16].y) / 2 }); i === a ? octx.moveTo(x, y) : octx.lineTo(x, y) } octx.stroke() };
     seg(ix.addr, ix.top, '#4fb3e8'); seg(ix.top, ix.impact, '#ff7a1a'); seg(ix.impact, ix.fin, '#f2b705');
-    if (ix.cross >= 0) { const q = rows[ix.cross].lm, [x, y] = P(q[ix.cross >= 0 ? (clip.hand === 'L' ? 15 : 16) : 16]); octx.fillStyle = '#fff'; octx.beginPath(); octx.arc(x, y, 6 * d, 0, 7); octx.fill() }
+    if (ix.cross >= 0 && clip.view === 'front') { const q = rows[ix.cross].lm, [x, y] = P(q[ix.cross >= 0 ? (clip.hand === 'L' ? 15 : 16) : 16]); octx.fillStyle = '#fff'; octx.beginPath(); octx.arc(x, y, 6 * d, 0, 7); octx.fill() }
   }
   if (!lm) return;
   octx.strokeStyle = 'rgba(255,255,255,.85)'; octx.lineWidth = 2.5 * d;
@@ -380,15 +393,17 @@ $('#drop').addEventListener('drop', (e) => { e.preventDefault(); const f = e.dat
 /* ---------- history ---------- */
 $('#saveSwing').addEventListener('click', () => {
   if (!cur) return;
-  hist.push({ ts: Date.now(), hand: clip.hand, metrics: cur.metrics, grades: cur.grades, priority: cur.priority, height: +settings.height || null });
+  hist.push({ ts: Date.now(), hand: clip.hand, view: clip.view, metrics: cur.metrics, grades: cur.grades, priority: cur.priority, height: +settings.height || null });
   hist = hist.slice(-300); localStorage.setItem(HKEY, JSON.stringify(hist));
   $('#saveSwing').disabled = true; status('Saved to history on this device.'); kpis(cur);
 });
 function renderHist() {
   $('#histNote').textContent = hist.length ? `${hist.length} swing${hist.length > 1 ? 's' : ''} saved on this device, newest first.` : 'Save swings from the Swing tab to see your trend here.';
-  if (!hist.length) { $('#histT').innerHTML = ''; return }
-  const cols = METRICS.map((m) => `<th class="n">${esc(m.name)}</th>`).join('');
-  $('#histT').innerHTML = `<thead><tr><th>Date</th>${cols}<th class="n">Peak hand speed</th><th>Work on</th></tr></thead><tbody>` + hist.slice().reverse().map((h) => `<tr><td style="white-space:nowrap">${new Date(h.ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</td>${METRICS.map((m) => `<td class="n"><span class="pill ${h.grades[m.key]}">${fmtVal(m.key, h.metrics[m.key])}</span></td>`).join('')}<td class="n">${h.height ? r0(h.metrics.peakHandSpeed * .28 * h.height) / 100 + ' m/s' : r0(h.metrics.peakHandSpeed * 10) / 10 + ' torso/s'}</td><td>${esc(METRICS.find((m) => m.key === h.priority)?.name || 'Nothing')}</td></tr>`).join('') + '</tbody>';
+  const table = (view, rows) => {
+    const METRICS = metricsFor(view), cols = METRICS.map((m) => `<th class="n">${esc(m.name)}</th>`).join('');
+    return `<h3 style="margin:8px 0">${view === 'behind' ? 'Behind view' : 'Front view'}</h3><div class="scroll"><table><thead><tr><th>Date</th>${cols}<th class="n">Peak hand speed</th><th>Work on</th></tr></thead><tbody>` + rows.slice().reverse().map((h) => `<tr><td style="white-space:nowrap">${new Date(h.ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</td>${METRICS.map((m) => `<td class="n"><span class="pill ${h.grades[m.key] || 'na'}">${fmtVal(m.key, h.metrics[m.key])}</span></td>`).join('')}<td class="n">${h.height ? r0(h.metrics.peakHandSpeed * .28 * h.height) / 100 + ' m/s' : r0(h.metrics.peakHandSpeed * 10) / 10 + ' torso/s'}</td><td>${esc(METRICS.find((m) => m.key === h.priority)?.name || 'Nothing')}</td></tr>`).join('') + '</tbody></table></div>';
+  };
+  $('#histT').innerHTML = ['front', 'behind'].map((v) => { const rows = hist.filter((h) => (h.view || 'front') === v); return rows.length ? table(v, rows) : '' }).join('');
 }
 $('#clearHist').addEventListener('click', () => { if (!hist.length) return; hist = []; localStorage.setItem(HKEY, '[]'); renderHist(); kpis(cur) });
 
@@ -422,10 +437,11 @@ async function getKeyframes() {
   return keyframes = out;
 }
 function swingPrompt(sw) {
-  const m = sw.metrics, lines = METRICS.map(({ key, name }) => `- ${name}: ${fmtVal(key, m[key])}${m[key] == null ? ' (not measured)' : ''}, target ${targetText(key)}, grade ${GRADE[sw.grades[key]]}`);
-  const prev = hist.slice(-15); const avg = (k) => { const v = prev.map((h) => h.metrics[k]).filter(Number.isFinite); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length) : null };
+  const METRICS = metricsFor(clip.view), m = sw.metrics, lines = METRICS.map(({ key, name }) => `- ${name}: ${fmtVal(key, m[key])}${m[key] == null ? ' (not measured)' : ''}, target ${targetText(key)}, grade ${GRADE[sw.grades[key]]}`);
+  const prev = hist.filter((h) => (h.view || 'front') === clip.view).slice(-15); const avg = (k) => { const v = prev.map((h) => h.metrics[k]).filter(Number.isFinite); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length) : null };
   const trend = prev.length ? `\nAverages of the golfer's last ${prev.length} saved swings: ` + METRICS.map(({ key, name }) => `${name} ${avg(key) == null ? '–' : fmtVal(key, avg(key))}`).join('; ') : '\nNo earlier saved swings.';
-  return `Coach this golf swing. The four images are face-on frames at address, top of the backswing, impact and finish.
+  const front = clip.view === 'front';
+  return `Coach this golf swing. The four images are ${front ? 'face-on' : 'down-the-line (camera behind the hands, looking at the target)'} frames at address, top of the backswing, impact and finish.
 Golfer: ${clip.hand === 'L' ? 'left' : 'right'}-handed${settings.height ? `, ${settings.height} cm tall` : ''}.
 
 Swing model you coach (arms-led, not ground-force or hip-led):
@@ -434,11 +450,11 @@ Swing model you coach (arms-led, not ground-force or hip-led):
 - Clubhead speed comes from the trail hand overtaking the lead hand through impact (the speed difference between the hands).
 - After passing, the trail hand travels up over the lead shoulder (draw), not around the body (hook).
 
-Measured from video (estimates from one phone camera, face-on):
+Measured from video (estimates from one phone camera, ${front ? 'face-on' : 'down-the-line'}):
 ${lines.join('\n')}
-- Peak hand speed: ${r0(m.peakHandSpeed * 10) / 10} torso lengths/s; trail-hand speed edge over the lead hand: ${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10} torso lengths/s
+- Peak hand speed: ${r0(m.peakHandSpeed * 10) / 10} torso lengths/s${front ? `; trail-hand speed edge over the lead hand: ${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10} torso lengths/s` : ''}
 - Tempo backswing:downswing ${m.tempo ? r0(m.tempo * 10) / 10 : '–'}:1, downswing ${r0(m.downswingS * 1000)} ms
-- Shoulders most turned ${r0(m.shoulderLagMs)} ms and hips ${r0(m.hipLagMs)} ms after the hands reached the top (positive = arms first)
+${front ? `- Shoulders most turned ${r0(m.shoulderLagMs)} ms and hips ${r0(m.hipLagMs)} ms after the hands reached the top (positive = arms first)` : '- From this view the club path is judged from the hands; the club itself is not tracked.'}
 ${trend}
 
 Reply in under 180 words with: the one biggest priority and why it costs speed or direction; one drill for the range; the feel to chase. If the pictures contradict a number, say so. Plain words, no headings.`;
@@ -461,10 +477,10 @@ kpis(null);
 { const h = location.hash.slice(1); if (['swing', 'history', 'setup'].includes(h)) show(h) }
 (async () => { try { const s = typeof claude !== 'undefined' && await claude.use('sample'); if (s) sampleFn = s; else useProxy() } catch (e) { useProxy() } })();
 // Test hook: show results for landmark frames without a video (used by the browser smoke test).
-window.__cos = { PROFILE, demo(frames, hand = 'R') {
-  const rows = frames.map((f) => ({ ...f, vt: f.t })); const res = analyzeRun(rows, { hand });
+window.__cos = { PROFILE, demo(frames, hand = 'R', view = 'front') {
+  const rows = frames.map((f) => ({ ...f, vt: f.t })); const res = analyzeRun(rows, { hand, view });
   const run = { frames: rows, rows: rows.filter((f) => f.lm), ...res };
-  clip = { runs: [run], swings: res.swings.map((sw) => ({ ...sw, run })), slow: 1, hand, fileFps: 120, fpsA: 120, notes: setupCheck(rows, hand), all: rows };
+  clip = { runs: [run], swings: res.swings.map((sw) => ({ ...sw, run })), slow: 1, hand, view, fileFps: 120, fpsA: 120, notes: setupCheck(rows, hand, view), all: rows };
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#review').classList.remove('hide'); sizeOverlay();
   if (clip.swings.length) selectSwing(0);
   return clip.swings.length;
