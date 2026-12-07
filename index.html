@@ -191,6 +191,8 @@ async function getPose() {
   if (!visionMod) { visionMod = await import(new URL('mp/vision_bundle.mjs', location.href).href); visionFs = await visionMod.FilesetResolver.forVisionTasks(new URL('mp/wasm', location.href).href) }
   const opts = (base) => ({ baseOptions: base, runningMode: 'VIDEO', numPoses: 2, minPoseDetectionConfidence: .4, minPosePresenceConfidence: .4, minTrackingConfidence: .4 });
   try {
+    // Inside Claude's viewer outside downloads are blocked, so use the model shipped with the page.
+    if (typeof claude !== 'undefined') throw new Error('use bundled model');
     status('Loading the body-tracking model (about 9 MB, first time only)…');
     poseLm = await visionMod.PoseLandmarker.createFromOptions(visionFs, opts({ modelAssetPath: FULL_MODEL, delegate: 'CPU' }));
   } catch (e) {
