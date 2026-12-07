@@ -39,7 +39,18 @@ Targets live in `PROFILE` at the top of `swing.js`, so they can be tuned without
 - `supabase/functions/swing-coach/`: Claude proxy, adapted from Court Load's `coach` function. Setup: [docs/claude-setup.md](docs/claude-setup.md).
 - `test/`: synthetic-swing tests. Run `npm test` (Node 20 or later, no installs).
 
+## Coaching
+
+All scoring is done by the app itself, in `swing.js`, against the swing model above. Coaching text comes only from the playbook in `playbook.js` (principles, and a fault, drill and feel for every cue). Edit that file to add concepts or change drills. The **Coach** setting picks who turns the playbook into advice:
+
+- **Off**: the playbook's drill and feel for your top priority, shown as written. Nothing leaves the device.
+- **My computer (Ollama)**: your own model, such as Granite 3B or 8B, through Ollama at `http://localhost:11434`. The model gets the numbers and the playbook, not the swing pictures. Ollama stays bound to localhost; the app must run on the same computer (see below).
+- **Claude**: gets the numbers, four frames and the playbook, and is told to coach only from the playbook. Inside Claude's viewer it works with no setup; elsewhere it needs the `swing-coach` function ([docs/claude-setup.md](docs/claude-setup.md)).
+
 ## Running it
+
+**On your Windows PC (needed for the Ollama coach and for analysing a browser tab):** double-click `start-golf-coach.bat`. It serves the folder at `http://localhost:8080` and opens it. It needs Python. Ollama allows pages on `http://localhost` by default, so nothing in Ollama has to change.
+
 
 Serve the folder over HTTP (for example `python3 -m http.server`) and open it. GitHub Pages works too; on a private repository Pages needs a paid GitHub plan, otherwise make the repository public or host the folder elsewhere.
 
