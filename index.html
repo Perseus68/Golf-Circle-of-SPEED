@@ -116,7 +116,13 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
       <div id="prio" class="prio hide"></div>
       <div class="card hide" id="scoreCard"><h3 style="margin-bottom:4px">Swing scorecard</h3><div class="mets" id="mets"></div>
         <div class="facts" id="facts" style="margin-top:12px"></div></div>
-      <div class="bar"><button class="pri" id="saveSwing" disabled>Save to history</button><button id="askSwing" disabled>Ask Claude for coaching</button></div>
+      <div class="form">
+        <label>Coach<select id="coach"><option value="off">Off: playbook drills only</option><option value="local">My computer (Ollama)</option><option value="claude">Claude</option></select></label>
+        <label class="lc">Model<select id="olModel"><option value="">Loading…</option></select></label>
+      </div>
+      <div class="lc form hide" id="olBox"><label>Ollama address<input id="olUrl" type="url" placeholder="http://localhost:11434"></label><button type="button" id="olRefresh">Refresh models</button></div>
+      <p class="note" id="coachNote"></p>
+      <div class="bar"><button class="pri" id="saveSwing" disabled>Save to history</button><button id="askSwing" disabled>Coach me</button></div>
       <div class="ai hide" id="swingAI"></div>
       <details id="cSetup" class="card hide"><summary style="cursor:pointer;font-weight:600">Claude connection</summary>
         <p class="note">Needed once per device when this page runs outside Claude. See <a href="docs/claude-setup.md">docs/claude-setup.md</a>.</p>
@@ -167,6 +173,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 import { analyzeRun, setupCheck, metricsFor, PROFILE, targetText } from './swing.js';
+import { PLAYBOOK, playbookText } from './playbook.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -175,9 +182,9 @@ const r0 = (v) => Math.round(v), r2 = (v) => Math.round(v * 100) / 100;
 /* ---------- saved settings and history (this device only) ---------- */
 const SKEY = 'cos.settings.v1', HKEY = 'cos.history.v1';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch (e) { return d } };
-let settings = { view: 'front', hand: 'R', slow: '1', detail: '120', height: '', ...load(SKEY, {}) };
+let settings = { view: 'front', hand: 'R', slow: '1', detail: '120', height: '', coach: 'off', olUrl: 'http://localhost:11434', olModel: '', ...load(SKEY, {}) };
 let hist = load(HKEY, []);
-for (const k of ['view', 'hand', 'slow', 'detail', 'height']) { $('#' + k).value = settings[k] ?? ''; $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.value; localStorage.setItem(SKEY, JSON.stringify(settings)); if (k === 'view') tip() }) }
+for (const k of ['view', 'hand', 'slow', 'detail', 'height', 'coach', 'olUrl', 'olModel']) { $('#' + k).value = settings[k] ?? ''; $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.value; localStorage.setItem(SKEY, JSON.stringify(settings)); if (k === 'view') tip(); if (k === 'coach' || k === 'olUrl') coachUi() }) }
 const TIPS = { front: 'Phone on a tripod facing you, at hand height, 3 to 4 m away, whole body and club in frame.', behind: 'Phone on a tripod behind you, on the line through your hands, pointing at the target, at hand height.' };
 function tip() { $('#dropTip').textContent = TIPS[settings.view] + ' Slow motion (120 or 240 fps) gives the best timing. One clip can hold several swings.' }
 tip();
@@ -469,7 +476,7 @@ const proxySample = Object.assign(async (prompt, opts = {}) => {
   return { text };
 }, { limits: async () => ({ images: true }) });
 function useProxy() {
-  sampleFn = proxySample; const c = cCfg(); $('#cUrl').value = c.url || ''; $('#cPass').value = c.pass || ''; $('#cSetup').classList.remove('hide');
+  sampleFn = proxySample; const c = cCfg(); $('#cUrl').value = c.url || ''; $('#cPass').value = c.pass || '';
   if (!c.url || !c.pass) $('#cSetup').open = true;
 }
 $('#cForm').addEventListener('submit', (e) => { e.preventDefault(); localStorage.setItem(CKEY, JSON.stringify({ url: $('#cUrl').value.trim(), pass: $('#cPass').value })); $('#cSetup').open = false; $('#cNote').textContent = 'Saved on this device.' });
@@ -482,46 +489,88 @@ async function getKeyframes() {
   await seek(rows[ix.addr].vt); rvDraw();
   return keyframes = out;
 }
-function swingPrompt(sw) {
-  const METRICS = metricsFor(clip.view), m = sw.metrics, lines = METRICS.map(({ key, name }) => `- ${name}: ${fmtVal(key, m[key])}${m[key] == null ? ' (not measured)' : ''}, target ${targetText(key)}, grade ${GRADE[sw.grades[key]]}`);
+/* ---------- coaching: always from the playbook in playbook.js ---------- */
+function swingFacts(sw) {
+  const METRICS = metricsFor(clip.view), m = sw.metrics, front = clip.view === 'front';
+  const lines = METRICS.map(({ key, name }) => `- ${name} [${key}]: ${fmtVal(key, m[key])}${m[key] == null ? ' (not measured)' : ''}, target ${targetText(key)}, grade ${GRADE[sw.grades[key]]}`);
   const prev = hist.filter((h) => (h.view || 'front') === clip.view).slice(-15); const avg = (k) => { const v = prev.map((h) => h.metrics[k]).filter(Number.isFinite); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length) : null };
-  const trend = prev.length ? `\nAverages of the golfer's last ${prev.length} saved swings: ` + METRICS.map(({ key, name }) => `${name} ${avg(key) == null ? '–' : fmtVal(key, avg(key))}`).join('; ') : '\nNo earlier saved swings.';
-  const front = clip.view === 'front';
-  return `Coach this golf swing. The four images are ${front ? 'face-on' : 'down-the-line (camera behind the hands, looking at the target)'} frames at address, top of the backswing, impact and finish.
-Golfer: ${clip.hand === 'L' ? 'left' : 'right'}-handed${settings.height ? `, ${settings.height} cm tall` : ''}.
-
-Swing model you coach (arms-led, not ground-force or hip-led):
-- Takeaway goes low and back before the hands lift; the trail arm starts extending early.
-- The arms start the downswing and swing inside-out; the body follows and acts as a stabiliser, not the engine.
-- Clubhead speed comes from the trail hand overtaking the lead hand through impact (the speed difference between the hands).
-- After passing, the trail hand travels up over the lead shoulder (draw), not around the body (hook).
-
-Measured from video (estimates from one phone camera, ${front ? 'face-on' : 'down-the-line'}):
+  const trend = prev.length ? `Averages of the golfer's last ${prev.length} saved swings: ` + METRICS.map(({ key, name }) => `${name} ${avg(key) == null ? '–' : fmtVal(key, avg(key))}`).join('; ') : 'No earlier saved swings.';
+  return `Golfer: ${clip.hand === 'L' ? 'left' : 'right'}-handed${settings.height ? `, ${settings.height} cm tall` : ''}. Camera: ${front ? 'face-on (front)' : 'down-the-line (behind)'}.
+Measured from video (estimates from one phone camera):
 ${lines.join('\n')}
-- Peak hand speed: ${r0(m.peakHandSpeed * 10) / 10} torso lengths/s${front ? `; trail-hand speed edge over the lead hand: ${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10} torso lengths/s` : ''}
-- Tempo backswing:downswing ${m.tempo ? r0(m.tempo * 10) / 10 : '–'}:1, downswing ${r0(m.downswingS * 1000)} ms
-${front ? `- Shoulders most turned ${r0(m.shoulderLagMs)} ms and hips ${r0(m.hipLagMs)} ms after the hands reached the top (positive = arms first)` : '- From this view the club path is judged from the hands; the club itself is not tracked.'}
-${trend}
-
-Reply in under 180 words with: the one biggest priority and why it costs speed or direction; one drill for the range; the feel to chase. If the pictures contradict a number, say so. Plain words, no headings.`;
+- Peak hand speed: ${r0(m.peakHandSpeed * 10) / 10} torso lengths/s; tempo ${m.tempo ? r0(m.tempo * 10) / 10 : '–'}:1; downswing ${r0(m.downswingS * 1000)} ms
+Top priority picked by the app: ${sw.priority || 'none, every cue on model'}.
+${trend}`;
 }
+const COACH_RULES = `You are a golf coach who teaches ONLY the swing model in the playbook below. Use only its principles, faults, drills and feels. Never suggest ground forces, a rigid straight lead arm, firing or clearing the hips, or any drill that is not in the playbook. If the playbook has nothing for something, say so instead of inventing advice.
+Reply in under 150 words, plain words, no headings: the one priority and why it costs speed or direction (in the playbook's terms), the playbook drill for it, and the feel to chase.`;
+function coachPrompt(sw, withImages) {
+  const keys = metricsFor(clip.view).map((x) => x.key);
+  return { system: COACH_RULES + '\n\n' + playbookText(keys), user: (withImages ? 'The four images are frames at address, top, impact and finish.\n' : '') + swingFacts(sw) };
+}
+function playbookAdvice(sw) {
+  const METRICS = metricsFor(clip.view), work = METRICS.filter(({ key }) => sw.grades[key] === 'work'), ok = METRICS.filter(({ key }) => sw.grades[key] === 'ok');
+  const pick = sw.priority ? [METRICS.find((x) => x.key === sw.priority), ...work.filter((x) => x.key !== sw.priority)].slice(0, 2) : [];
+  if (!pick.length) return 'Every cue is on model. Keep grooving it and film again next session to check the trend.' + (ok.length ? `\n\nClosest to slipping: ${ok.map((x) => x.name.toLowerCase()).join(', ')}.` : '');
+  return pick.map((x, i) => { const e = PLAYBOOK[x.key]; return `${i ? 'Next' : 'Work on'}: ${x.name}\n${e.fault}\nDrill: ${e.drill}\nFeel: ${e.feel}` }).join('\n\n');
+}
+
+/* Ollama on this computer. The page must run on this computer too (http://localhost:…), which Ollama allows by default. */
+const olBase = () => (settings.olUrl || 'http://localhost:11434').replace(/\/+$/, '').replace(/\/v1$/, '');
+async function olModels() {
+  const sel = $('#olModel');
+  try {
+    const r = await fetch(olBase() + '/api/tags'); if (!r.ok) throw new Error('error ' + r.status);
+    const names = ((await r.json()).models || []).map((m) => m.name);
+    sel.innerHTML = names.length ? names.map((n) => `<option>${esc(n)}</option>`).join('') : '<option value="">No models found</option>';
+    const pref = names.includes(settings.olModel) ? settings.olModel : names.find((n) => /granite/i.test(n) && /8b/i.test(n)) || names.find((n) => /granite/i.test(n)) || names[0] || '';
+    sel.value = pref; settings.olModel = pref; localStorage.setItem(SKEY, JSON.stringify(settings));
+    $('#coachNote').textContent = names.length ? 'Coaching runs on your computer. Swing pictures are not sent; the model gets the numbers and the playbook.' : 'Ollama answered but has no models. Run "ollama pull" for your Granite model.';
+  } catch (e) { sel.innerHTML = '<option value="">Not reachable</option>'; $('#coachNote').textContent = `Could not reach Ollama at ${olBase()}. Start Ollama, and open this app from this computer (run start-golf-coach.bat), not from a web link.` }
+}
+async function olChat(sys, user, onText) {
+  if (!settings.olModel) throw new Error('Pick a model first.');
+  const r = await fetch(olBase() + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: settings.olModel, stream: true, options: { temperature: 0.3 }, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] }) });
+  if (!r.ok) throw new Error('Ollama error ' + r.status);
+  const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', text = '';
+  for (; ;) {
+    const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
+    let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!line) continue; try { const j = JSON.parse(line); if (j.error) throw new Error(j.error); text += j.message?.content || ''; onText(text) } catch (e) { if (e.message && !/JSON/.test(e.message)) throw e } }
+  }
+  return text;
+}
+function coachUi() {
+  const c = settings.coach || 'off';
+  $$('.lc').forEach((x) => x.classList.toggle('hide', c !== 'local'));
+  $('#cSetup').classList.toggle('hide', !(c === 'claude' && sampleFn === proxySample));
+  $('#coachNote').textContent = c === 'off' ? 'Drills come straight from the playbook. Nothing leaves your device.' : c === 'claude' ? 'Claude sees the numbers and four frames, and is told to coach only from the playbook.' : '';
+  if (c === 'local') { if (inClaude) { $('#coachNote').textContent = 'Your own model works when this app runs on your computer (start-golf-coach.bat), not inside Claude.'; return } olModels() }
+}
+$('#olRefresh').addEventListener('click', olModels);
 $('#askSwing').addEventListener('click', async () => {
   if (!cur) return;
-  const box = $('#swingAI'), btn = $('#askSwing');
-  if (!sampleFn) { box.classList.remove('hide'); box.textContent = 'Claude is not available in this view.'; return }
-  btn.disabled = true; box.classList.remove('hide'); box.textContent = 'Getting keyframes…';
+  const box = $('#swingAI'), btn = $('#askSwing'), c = settings.coach || 'off';
+  box.classList.remove('hide');
+  if (c === 'off') { box.textContent = playbookAdvice(cur); return }
+  btn.disabled = true; box.textContent = 'Thinking…';
   try {
-    let images = []; try { const l = await sampleFn?.limits?.(); if (l?.images) images = await getKeyframes() } catch (e) { }
-    box.textContent = 'Thinking…';
-    const r = await sampleFn(swingPrompt(cur), { images, onText: ({ text }) => { box.textContent = text } }); box.textContent = r.text;
-  } catch (e) { box.textContent = e.code === 'not_set' || e.code === 'bad_passcode' ? e.message : e.code === 'rate_limited' ? 'Claude is busy. Try again in a minute.' : e.code === 'not_granted' ? 'Claude access was not allowed for this page.' : 'Could not reach Claude: ' + (e.message || e.code) }
+    if (c === 'local') { const p = coachPrompt(cur, false); box.textContent = await olChat(p.system, p.user, (t) => { box.textContent = t }) || 'No answer.' }
+    else {
+      if (!sampleFn) throw Object.assign(new Error('Claude is not available in this view.'), { code: 'none' });
+      box.textContent = 'Getting keyframes…';
+      let images = []; try { const l = await sampleFn?.limits?.(); if (l?.images) images = await getKeyframes() } catch (e) { }
+      box.textContent = 'Thinking…'; const p = coachPrompt(cur, images.length > 0);
+      const r = await sampleFn(p.system + '\n\n---\n\n' + p.user, { images, onText: ({ text }) => { box.textContent = text } }); box.textContent = r.text;
+    }
+  } catch (e) { box.textContent = e.code === 'not_set' || e.code === 'bad_passcode' || e.code === 'none' ? e.message : e.code === 'rate_limited' ? 'Claude is busy. Try again in a minute.' : e.code === 'not_granted' ? 'Claude access was not allowed for this page.' : (c === 'local' ? 'Could not get an answer from Ollama: ' : 'Could not reach Claude: ') + (e.message || e.code) }
   btn.disabled = false;
 });
 
 /* ---------- boot ---------- */
 kpis(null);
 { const h = location.hash.slice(1); if (['swing', 'history', 'setup'].includes(h)) show(h) }
-(async () => { try { const s = typeof claude !== 'undefined' && await claude.use('sample'); if (s) sampleFn = s; else useProxy() } catch (e) { useProxy() } })();
+coachUi();
+(async () => { try { const s = typeof claude !== 'undefined' && await claude.use('sample'); if (s) sampleFn = s; else useProxy() } catch (e) { useProxy() } coachUi() })();
 // Test hook: show results for landmark frames without a video (used by the browser smoke test).
 window.__cos = { PROFILE, demo(frames, hand = 'R', view = 'front') {
   const rows = frames.map((f) => ({ ...f, vt: f.t })); const res = analyzeRun(rows, { hand, view });
