@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Circle of Speed</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a range coach beside you: one clear thing to work on, said plainly.
+   IDEA: speed comes from the arms and the trail hand passing the lead hand; the body stabilises.
+   PICTURE: your swing in slow motion with the hand path traced, and a scorecard of the arms-led cues.
+   COLOUR and TYPE: fairway #1f7a4d band, ink #10231a, gold #f2b705 for speed, Outfit 600 + Inter.
+   LAYOUT: green band with the latest finding, tabs below, one working view at a time. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1712);--ink:light-dark(#10231a,#e6f2ea);--sub:light-dark(#4b6356,#9fb8a9);--green:#1f7a4d;--greend:light-dark(#196640,#2a9a62);--card:light-dark(#f2f8f4,#13241b);--line:light-dark(#d3e5da,#22392c);--gold:#f2b705;--ok:#1f9d6a;--warn:#e0a400;--bad:#e5484d;--back:#4fb3e8;--down:#ff7a1a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:24px;margin-bottom:12px}h3{font-size:18px}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--green);color:#fff}
+.top p{margin:8px 0 0;max-width:70ch;font-size:17px}
+.kpis{display:flex;flex-wrap:wrap;gap:12px 32px;margin-top:20px}
+.kpi b{display:block;font:700 clamp(24px,4vw,34px)/1 Outfit,sans-serif}.kpi span{font-size:14px}
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);padding:0 max(5vw,16px);position:sticky;top:0;background:var(--bg);z-index:5}
+nav button{flex:none;background:none;border:0;border-bottom:3px solid transparent;color:var(--sub);font:600 16px Outfit,sans-serif;padding:14px 14px;min-height:48px;cursor:pointer}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--gold)}
+button,.btn{font:600 15px Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 16px;min-height:44px;cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+input,select{font:16px Inter,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;width:100%}
+label{display:block;font-size:14px;color:var(--sub)}label>input,label>select{margin-top:4px;color:var(--ink)}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:12px;align-items:end}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;color:#fff;white-space:nowrap}
+.good{background:var(--ok)}.ok{background:var(--warn);color:#10231a}.work{background:var(--bad)}.na{background:var(--line);color:var(--ink)}
+.vid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;align-items:start}
+.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9}
+.stage.tall{aspect-ratio:9/12}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.drop{border:2px dashed var(--greend);border-radius:14px;padding:24px;text-align:center;display:grid;gap:10px;place-items:center;min-height:200px}
+.prog{height:10px;background:var(--line);border-radius:9px;overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
+.ai{white-space:pre-wrap;font-size:15px;background:var(--card);border-left:4px solid var(--green);padding:14px 16px;border-radius:0 12px 12px 0;max-height:560px;overflow:auto}
+.note{font-size:13px;color:var(--sub)}.muted{color:var(--sub)}
+.hide{display:none!important}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
+.sec{display:grid;gap:20px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px}.chk select{width:auto;margin:0}
+.prio{border-left:6px solid var(--bad);padding:12px 16px;border-radius:0 12px 12px 0;background:var(--card)}.prio.good{border-color:var(--ok);background:var(--card);color:var(--ink)}
+.prio b{display:block;font:700 22px/1.2 Outfit,sans-serif}
+.mets{display:grid;gap:0}
+.met{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.met .v{font:700 22px/1 Outfit,sans-serif;text-align:right;font-variant-numeric:tabular-nums}
+.met .c{grid-column:1/-1;font-size:14px;color:var(--sub)}
+.facts{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px;color:var(--sub)}.facts b{color:var(--ink);font:600 18px Outfit,sans-serif}
+.warn{border-left:4px solid var(--warn);padding:10px 14px;background:var(--card);border-radius:0 12px 12px 0;font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--sub)}
+.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:3px;margin-right:6px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--sub);font-weight:600}td.n,th.n{text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+.guide{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.guide svg{width:100%;height:auto;display:block}
+@media(max-width:820px){.vid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1 id="finding">Circle of Speed</h1>
+  <p id="sub">Film your swing from the front or from behind. See whether your arms lead, your path swings inside-out, your trail hand passes your lead hand, and your body stays steady, then get one thing to work on.</p>
+  <div class="kpis" id="kpis"></div>
+</div></header>
+<nav role="tablist" id="tabs">
+  <button role="tab" data-t="swing" aria-selected="true">Swing</button>
+  <button role="tab" data-t="history" aria-selected="false">History</button>
+  <button role="tab" data-t="setup" aria-selected="false">Camera setup</button>
+</nav>
+
+<main class="band"><div class="wrap">
+
+<section id="v-swing" class="sec">
+  <div class="vid">
+    <div class="sec" style="gap:12px">
+      <div class="form">
+        <label>Camera<select id="view"><option value="front">Front (face-on)</option><option value="behind">Behind (down-the-line)</option></select></label>
+        <label>Golfer<select id="hand"><option value="R">Right-handed</option><option value="L">Left-handed</option></select></label>
+        <label>Video speed<select id="slow"><option value="1">Real time</option><option value="2">Slowed 2×</option><option value="4">Slowed 4×</option><option value="8">Slowed 8×</option></select></label>
+        <label>Detail<select id="detail"><option value="60">Standard (60 fps)</option><option value="120" selected>High (120 fps)</option><option value="999">Every frame (slow)</option></select></label>
+        <label>Your height (cm)<input id="height" type="number" inputmode="numeric" min="120" max="230" placeholder="optional"></label>
+      </div>
+      <div class="drop" id="drop">
+        <b>Record or pick a swing video</b>
+        <div class="bar" style="justify-content:center"><label class="btn" style="color:var(--ink);position:relative">Record video<input id="rec" type="file" accept="video/*" capture="environment" class="vh"></label><label class="btn" style="color:var(--ink);position:relative">Choose a video<input id="file" type="file" accept="video/*" class="vh"></label></div>
+        <span class="note" id="dropTip"></span>
+      </div>
+      <div class="stage hide" id="stage"><video id="vid" playsinline muted></video><canvas id="ov"></canvas></div>
+      <div class="prog hide" id="prog"><i></i></div>
+      <div id="swingPick" class="bar hide"></div>
+      <div id="review" class="sec hide" style="gap:8px">
+        <div class="bar"><button id="rvBack" type="button" aria-label="Back one frame">◀ Frame</button><button id="rvPlay" class="pri" type="button">Play</button><button id="rvFwd" type="button" aria-label="Forward one frame">Frame ▶</button><label class="chk">Speed<select id="rvSpeed"><option value=".125">⅛×</option><option value=".25" selected>¼×</option><option value=".5">½×</option><option value="1">1×</option></select></label><span class="note" id="rvTime"></span></div>
+        <div class="bar" id="phases"></div>
+        <div class="legend"><span><i style="background:var(--back)"></i>Backswing</span><span><i style="background:var(--down)"></i>Downswing</span><span><i style="background:var(--gold)"></i>Follow-through</span><span id="lgCross"><i style="background:#fff;outline:1px solid var(--line)"></i>Trail hand passes lead hand</span></div>
+        <button id="newClip" type="button" style="justify-self:start">Analyse another video</button>
+      </div>
+      <div class="note" id="vstatus" aria-live="polite"></div>
+    </div>
+    <div class="sec" style="gap:14px">
+      <div id="setupNotes" class="sec hide" style="gap:8px"></div>
+      <div id="prio" class="prio hide"></div>
+      <div class="card hide" id="scoreCard"><h3 style="margin-bottom:4px">Swing scorecard</h3><div class="mets" id="mets"></div>
+        <div class="facts" id="facts" style="margin-top:12px"></div></div>
+      <div class="bar"><button class="pri" id="saveSwing" disabled>Save to history</button><button id="askSwing" disabled>Ask Claude for coaching</button></div>
+      <div class="ai hide" id="swingAI"></div>
+      <details id="cSetup" class="card hide"><summary style="cursor:pointer;font-weight:600">Claude connection</summary>
+        <p class="note">Needed once per device when this page runs outside Claude. See <a href="docs/claude-setup.md">docs/claude-setup.md</a>.</p>
+        <form id="cForm" class="form"><label>Server address<input id="cUrl" type="url" placeholder="https://…supabase.co/functions/v1/swing-coach"></label><label>Passcode<input id="cPass" type="password" autocomplete="off"></label><button class="pri" type="submit">Save</button></form>
+        <p class="note" id="cNote"></p>
+      </details>
+      <p class="note">Numbers come from one phone camera and are estimates. Trust the trend over several sessions more than any single swing.</p>
+    </div>
+  </div>
+</section>
+
+<section id="v-history" class="sec hide">
+  <div><h2>Saved swings</h2><p class="muted" style="margin:0" id="histNote">Save swings from the Swing tab to see your trend here.</p></div>
+  <div id="histT"></div>
+  <div class="bar"><button id="clearHist" type="button">Clear history</button></div>
+</section>
+
+<section id="v-setup" class="sec hide">
+  <div><h2>Camera setup</h2><p class="muted" style="margin:0">Two views, one swing each. <b>Front</b> measures the takeaway, the trail arm, the sequence, the hand crossover and how steady you stay. <b>Behind</b> measures the inside-out path and whether the shoulders and hips open too early. Film both for the full picture.</p></div>
+  <div class="guide">
+    <div class="card"><h3 style="margin-bottom:8px">Where the phone goes (from above)</h3>
+      <svg viewBox="0 0 300 230" role="img" aria-label="Top view. Front: phone 3 to 4 metres in front of the golfer, square to the target line. Behind: phone 3 to 4 metres behind the golfer's hands, looking along the target line.">
+        <defs><marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+        <line x1="60" y1="80" x2="290" y2="80" stroke="currentColor" stroke-dasharray="6 6" opacity=".5"/><text x="290" y="70" font-size="12" text-anchor="end" fill="currentColor">target →</text>
+        <circle cx="170" cy="80" r="5" fill="#f2b705"/><text x="170" y="100" font-size="12" text-anchor="middle" fill="currentColor">ball</text>
+        <ellipse cx="170" cy="48" rx="22" ry="12" fill="#1f7a4d"/><text x="170" y="30" font-size="12" text-anchor="middle" fill="currentColor">golfer</text>
+        <rect x="158" y="190" width="24" height="16" rx="3" fill="currentColor"/><text x="170" y="224" font-size="12" text-anchor="middle" fill="currentColor">Front</text>
+        <line x1="170" y1="182" x2="170" y2="110" stroke="currentColor" marker-end="url(#a)"/><text x="178" y="150" font-size="12" fill="currentColor">3 to 4 m</text>
+        <rect x="14" y="52" width="16" height="24" rx="3" fill="currentColor"/><text x="22" y="98" font-size="12" text-anchor="middle" fill="currentColor">Behind</text>
+        <line x1="36" y1="64" x2="140" y2="64" stroke="currentColor" marker-end="url(#a)"/><text x="88" y="56" font-size="12" text-anchor="middle" fill="currentColor">on the hand line</text>
+      </svg></div>
+    <div class="card"><h3 style="margin-bottom:8px">Both views</h3>
+      <ul style="margin:0;padding-left:20px;display:grid;gap:6px">
+        <li>Tripod at your hand height at address, lens level, 3 to 4 m away.</li>
+        <li><b>Front:</b> centred on the ball, square to the target line.</li>
+        <li><b>Behind:</b> on the line through your hands (not the ball), pointing at the target.</li>
+        <li>Whole body, club head and finish in frame. Portrait works well.</li>
+        <li>Slow motion: 120 or 240 fps. At 30 fps the downswing is only 7 or 8 frames.</li>
+        <li>Bright light and a plain background give the tracker crisp wrists.</li>
+        <li>Stand still at address for a moment before each swing.</li>
+        <li>If your phone saves slow motion as a slowed-down video, set "Video speed" to match (iPhone 240 fps is usually 8×).</li>
+      </ul></div>
+  </div>
+  <p class="note">A camera angled between the two views mixes the movements together and makes both sets of numbers less reliable.</p>
+</section>
+
+</div></main>
+
+<script type="module">
+import { analyzeRun, setupCheck, metricsFor, PROFILE, targetText } from './swing.js';
+
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const r0 = (v) => Math.round(v), r2 = (v) => Math.round(v * 100) / 100;
+
+/* ---------- saved settings and history (this device only) ---------- */
+const SKEY = 'cos.settings.v1', HKEY = 'cos.history.v1';
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch (e) { return d } };
+let settings = { view: 'front', hand: 'R', slow: '1', detail: '120', height: '', ...load(SKEY, {}) };
+let hist = load(HKEY, []);
+for (const k of ['view', 'hand', 'slow', 'detail', 'height']) { $('#' + k).value = settings[k] ?? ''; $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.value; localStorage.setItem(SKEY, JSON.stringify(settings)); if (k === 'view') tip() }) }
+const TIPS = { front: 'Phone on a tripod facing you, at hand height, 3 to 4 m away, whole body and club in frame.', behind: 'Phone on a tripod behind you, on the line through your hands, pointing at the target, at hand height.' };
+function tip() { $('#dropTip').textContent = TIPS[settings.view] + ' Slow motion (120 or 240 fps) gives the best timing. One clip can hold several swings.' }
+tip();
+
+function show(t) { $$('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.t === t)); $$('main section').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + t)); if (t === 'history') renderHist() }
+$('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { show(b.dataset.t); history.replaceState(null, '', '#' + b.dataset.t) } });
+
+/* ---------- pose model (same MediaPipe bundle as Court Load) ---------- */
+const vid = $('#vid'), ov = $('#ov'), octx = ov.getContext('2d');
+const FULL_MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
+let visionMod = null, visionFs = null, poseLm = null;
+async function getPose() {
+  if (poseLm) return poseLm;
+  if (!visionMod) { visionMod = await import(new URL('mp/vision_bundle.mjs', location.href).href); visionFs = await visionMod.FilesetResolver.forVisionTasks(new URL('mp/wasm', location.href).href) }
+  const opts = (base) => ({ baseOptions: base, runningMode: 'VIDEO', numPoses: 2, minPoseDetectionConfidence: .4, minPosePresenceConfidence: .4, minTrackingConfidence: .4 });
+  try {
+    status('Loading the body-tracking model (about 9 MB, first time only)…');
+    poseLm = await visionMod.PoseLandmarker.createFromOptions(visionFs, opts({ modelAssetPath: FULL_MODEL, delegate: 'CPU' }));
+  } catch (e) {
+    console.warn(e); status('Loading the built-in tracking model…');
+    const b64 = await (await fetch(new URL('mp/pose.b64.txt', location.href).href)).text();
+    poseLm = await visionMod.PoseLandmarker.createFromOptions(visionFs, opts({ modelAssetBuffer: Uint8Array.from(atob(b64.trim()), (c) => c.charCodeAt(0)), delegate: 'CPU' }));
+  }
+  return poseLm;
+}
+const status = (t) => { $('#vstatus').textContent = t };
+const seek = (t) => new Promise((r) => { const f = () => { clearTimeout(to); vid.removeEventListener('seeked', f); r() }; const to = setTimeout(f, 3000); vid.addEventListener('seeked', f); vid.currentTime = t });
+
+/* Frame rate of the file: read from presented frames while it plays a moment. */
+async function detectFps() {
+  if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return 30;
+  return new Promise(async (res) => {
+    const ts = []; let done = false;
+    const fin = () => { if (done) return; done = true; vid.pause(); const d = ts.slice(1).map((t, i) => t - ts[i]).filter((x) => x > 1e-4).sort((a, b) => a - b); const m = d.length ? d[0] : 1 / 30; res(Math.max(24, Math.min(240, Math.round(1 / m)))) };
+    const cb = (now, md) => { ts.push(md.mediaTime); if (ts.length < 20 && !done) vid.requestVideoFrameCallback(cb); else fin() };
+    vid.requestVideoFrameCallback(cb); vid.playbackRate = .25;
+    try { await vid.play() } catch (e) { fin() }
+    setTimeout(fin, 2500);
+  });
+}
+
+/* Pick the golfer: the biggest body, staying with the same one from frame to frame. */
+const hipC = (p) => ({ x: (p[23].x + p[24].x) / 2, y: (p[23].y + p[24].y) / 2 });
+const bodyH = (p) => Math.abs((p[27].y + p[28].y) / 2 - p[0].y);
+function pickPose(all, prev) {
+  if (!all?.length) return null;
+  const maxH = Math.max(...all.map(bodyH));
+  const cands = all.filter((p) => bodyH(p) >= .6 * maxH);
+  if (!prev) return cands.sort((a, b) => bodyH(b) - bodyH(a))[0];
+  const c = hipC(prev);
+  return cands.sort((a, b) => Math.hypot(hipC(a).x - c.x, hipC(a).y - c.y) - Math.hypot(hipC(b).x - c.x, hipC(b).y - c.y))[0];
+}
+
+/* ---------- analysis ---------- */
+let clip = null, cur = null, keyframes = null;
+const drawState = { raf: 0 };
+
+async function analyze(file) {
+  cancelAnimationFrame(drawState.raf); keyframes = null; cur = null;
+  $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#prog').classList.remove('hide');
+  ['#review', '#swingPick', '#scoreCard', '#prio', '#setupNotes', '#swingAI'].forEach((s) => $(s).classList.add('hide'));
+  $('#saveSwing').disabled = $('#askSwing').disabled = true;
+  status('Opening video…'); $('#prog i').style.width = '0';
+  if (vid.src) URL.revokeObjectURL(vid.src);
+  vid.src = URL.createObjectURL(file); clip = null;
+  await new Promise((r, j) => { vid.onloadeddata = r; vid.onerror = () => j(new Error('This video could not be opened. Try an MP4 or MOV file.')) });
+  $('#stage').classList.toggle('tall', vid.videoHeight > vid.videoWidth);
+  sizeOverlay();
+  const lm = await getPose();
+  status('Checking the frame rate…');
+  const fileFps = await detectFps(); vid.playbackRate = 1;
+  const slow = +settings.slow || 1, hand = settings.hand || 'R', view = settings.view || 'front';
+  const cap = +settings.detail || 120, fpsA = Math.min(fileFps, cap);
+  const dur = Math.min(vid.duration || 0, 180);
+  let ts = 0; let prev = null;
+  const sampleAt = async (vt) => {
+    await seek(vt); ts += 50;
+    const r = lm.detectForVideo(vid, ts); const p = pickPose(r.landmarks, prev); if (p) prev = p;
+    return p ? p.map((k) => ({ x: k.x, y: k.y, visibility: k.visibility ?? 1 })) : null;
+  };
+
+  // Long clips: a quick pass finds the swings, then only those parts are tracked frame by frame.
+  let windows = [[0, dur]];
+  if (dur / slow > 8) {
+    const step = .1 * slow, n = Math.floor(dur / step), pts = [];
+    for (let i = 0; i <= n; i++) {
+      const vt = i * step, p = await sampleAt(vt);
+      if (p) pts.push({ t: vt / slow, x: (p[15].x + p[16].x) / 2, y: (p[15].y + p[16].y) / 2, s: Math.hypot(p[11].x / 2 + p[12].x / 2 - p[23].x / 2 - p[24].x / 2, p[11].y / 2 + p[12].y / 2 - p[23].y / 2 - p[24].y / 2) || .2 });
+      if (i % 5 === 0) { $('#prog i').style.width = (i / n * 30) + '%'; status(`Looking for swings… ${Math.round(vt)} of ${Math.round(dur)} s`) }
+    }
+    const peaks = [];
+    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], v = Math.hypot(b.x - a.x, b.y - a.y) / (b.t - a.t) / b.s; if (v > 3 && b.t - a.t < .3) peaks.push(b.t) }
+    windows = [];
+    for (const t of peaks) { const w = [Math.max(0, (t - 2.6) * slow), Math.min(dur, (t + 1.4) * slow)]; const last = windows[windows.length - 1]; if (last && w[0] <= last[1]) last[1] = Math.max(last[1], w[1]); else windows.push(w) }
+    if (!windows.length) { status('No swings found. Check the camera setup tab and try again.'); $('#prog').classList.add('hide'); return }
+  }
+  const total = windows.reduce((s, [a, b]) => s + Math.floor((b - a) * fpsA), 0);
+  if (total > 6000) { windows = windows.slice(0, Math.max(1, Math.floor(windows.length * 6000 / total))) }
+  const runs = []; let done = 0;
+  for (const [a, b] of windows) {
+    const frames = []; prev = null; ts += 1000;
+    for (let vt = a; vt <= b; vt += 1 / fpsA) {
+      const p = await sampleAt(vt + .5 / fileFps);
+      frames.push({ t: vt / slow, vt, lm: p });
+      if (++done % 10 === 0) { $('#prog i').style.width = (30 * (dur / slow > 8) + done / total * (100 - 30 * (dur / slow > 8))) + '%'; status(`Tracking your swing: frame ${done} of ${total}…`); drawFrame(p) }
+    }
+    const res = analyzeRun(frames, { hand, view });
+    runs.push({ frames, rows: frames.filter((f) => f.lm), ...res });
+  }
+  $('#prog').classList.add('hide');
+  const swings = runs.flatMap((run) => run.swings.map((sw) => ({ ...sw, run })));
+  clip = { runs, swings, slow, hand, view, fileFps, fpsA, notes: setupCheck(runs.flatMap((r) => r.frames), hand, view), all: runs.flatMap((r) => r.frames).sort((x, y) => x.vt - y.vt) };
+  $('#review').classList.remove('hide');
+  if (clip.notes.length) { $('#setupNotes').innerHTML = clip.notes.map((n) => `<div class="warn">${esc(n)}</div>`).join(''); $('#setupNotes').classList.remove('hide') }
+  if (!swings.length) { status('No full swing found. Make sure the whole body and club are in frame, and set "Video speed" if this is a slowed-down slow-motion video.'); return }
+  $('#swingPick').innerHTML = swings.length > 1 ? `<span class="note">Swings found:</span>` + swings.map((s, i) => `<button type="button" data-sw="${i}" aria-pressed="${i === 0}">Swing ${i + 1}</button>`).join('') : '';
+  $('#swingPick').classList.toggle('hide', swings.length < 2);
+  status(`Found ${swings.length} swing${swings.length > 1 ? 's' : ''}. Tracked at ${r0(fpsA / slow)} frames per real second.`);
+  selectSwing(0);
+}
+
+function selectSwing(i) {
+  cur = clip.swings[i]; keyframes = null;
+  $$('#swingPick button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.sw === i));
+  renderScore(cur);
+  const rows = cur.run.rows, ix = cur.idx;
+  const ph = [['Address', ix.addr], ['Top', ix.top], ['Impact', ix.impact], ...(ix.cross >= 0 && clip.view === 'front' ? [['Hands pass', ix.cross]] : []), ['Finish', ix.fin]];
+  $('#lgCross').classList.toggle('hide', clip.view !== 'front');
+  $('#phases').innerHTML = '<span class="note">Jump to:</span>' + ph.map(([n, k]) => `<button type="button" data-vt="${rows[k].vt}">${n}</button>`).join('');
+  $('#saveSwing').disabled = false; $('#askSwing').disabled = false; $('#swingAI').classList.add('hide');
+  goTo(rows[ix.addr].vt);
+}
+
+/* ---------- scorecard ---------- */
+const GRADE = { good: 'On model', ok: 'Close', work: 'Work on this', na: 'Not measured' };
+function fmtVal(key, v) {
+  if (v == null || !Number.isFinite(v)) return '–';
+  if (/Drift|Sway|Drop|Open|Ext/.test(key)) return r2(v);
+  if (key === 'armsFirstMs' || key === 'crossoverMs') return (v > 0 ? '+' : '') + r0(v);
+  return r0(v);
+}
+const EXPLAIN = {
+  takeawayDeg: (v) => `Hands rose at ${r0(v)}° while moving back.`,
+  trailElbowDeg: (v) => `Trail arm was at its most bent ${r0(v)}° before the hands reached hip height (180° is straight).`,
+  armsFirstMs: (v, m) => v >= 0 ? `Arms started down ${r0(v)} ms before the body unwound.` : `The ${m.hipLagMs < m.shoulderLagMs ? 'hips' : 'shoulders'} started unwinding ${r0(-v)} ms before the arms came down.`,
+  crossoverMs: (v) => v >= 0 ? `Trail hand passed the lead hand ${r0(v)} ms after impact.` : `Trail hand passed the lead hand ${r0(-v)} ms before impact.`,
+  releaseDeg: (v) => `After passing, the trail hand moved at ${r0(v)}° (90° is straight up over the lead shoulder, 0° is flat around the body).`,
+  headDrift: (v) => `Head moved ${r2(v)} torso lengths from address to impact.`,
+  hipSway: (v) => `Hips slid ${r2(v)} torso lengths from address to impact.`,
+  insideDrop: (v) => v >= 0 ? `At hip height the hands came down ${r2(v)} torso lengths inside where they went up.` : `At hip height the hands came down ${r2(-v)} torso lengths outside where they went up (over the top).`,
+  pathOutDeg: (v) => `From hip height to impact the hands travelled out toward the ball at ${r0(v)}° from straight down.`,
+  shoulderOpen: (v) => `Shoulders were ${r2(Math.max(0, v))} torso lengths more open at impact than at address.`,
+  hipOpen: (v) => `Hips were ${r2(Math.max(0, v))} torso lengths more open at impact than at address.`,
+  earlyExt: (v) => `Hips moved ${r2(v)} torso lengths toward the ball before impact.`,
+};
+function renderScore(sw) {
+  const m = sw.metrics, g = sw.grades, METRICS = metricsFor(clip.view);
+  $('#mets').innerHTML = METRICS.map(({ key, name, unit, cue }) => {
+    const v = m[key], gr = g[key];
+    const why = v == null ? (key === 'crossoverMs' ? 'The trail hand never passed the lead hand on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
+    return `<div class="met"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span></div><div class="v">${fmtVal(key, v)}<span class="note">${v == null ? '' : esc(unit)}</span></div><div class="c">${esc(why)} Target ${esc(targetText(key))}. ${esc(cue)}</div></div>`;
+  }).join('');
+  const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
+  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
+  $('#scoreCard').classList.remove('hide');
+  const p = sw.priority, pm = METRICS.find((x) => x.key === p);
+  const el = $('#prio'); el.classList.remove('hide');
+  if (!p) { el.className = 'prio good'; el.innerHTML = `<b>Every cue is on model</b><span class="muted">Keep grooving it, and film again next session to check the trend.</span>` }
+  else { el.className = 'prio'; el.innerHTML = `<b>Work on: ${esc(pm.name.toLowerCase())}</b><span>${esc(pm.cue)}</span>` }
+  if (sw.warnings.length) { $('#setupNotes').innerHTML = [...clip.notes, ...sw.warnings].map((n) => `<div class="warn">${esc(n)}</div>`).join(''); $('#setupNotes').classList.remove('hide') }
+  $('#finding').textContent = p ? `Work on: ${pm.name.toLowerCase()}` : 'Arms-led swing on model';
+  kpis(sw);
+}
+function kpis(sw) {
+  const METRICS = metricsFor(clip?.view), m = sw?.metrics, good = sw ? Object.values(sw.grades).filter((x) => x === 'good').length : null;
+  $('#kpis').innerHTML = (sw ? `<div class="kpi"><b>${good} of ${METRICS.length}</b><span>cues on model</span></div>${clip?.view === 'behind' ? `<div class="kpi"><b>${m.insideDrop == null ? '–' : m.insideDrop >= 0 ? 'Inside' : 'Over the top'}</b><span>downswing path</span></div>` : `<div class="kpi"><b>${m.armsFirstMs >= 0 ? 'Arms' : 'Body'}</b><span>start the downswing</span></div>`}` : '') + `<div class="kpi"><b>${hist.length}</b><span>swings saved</span></div>`;
+}
+
+/* ---------- review: slow motion with the skeleton and the hand path ---------- */
+const BONES = [[11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [11, 13], [13, 15], [12, 14], [14, 16], [15, 19], [16, 20]];
+function sizeOverlay() { ov.width = ov.clientWidth * devicePixelRatio; ov.height = ov.clientHeight * devicePixelRatio }
+function box() { const bw = ov.width, bh = ov.height, vr = (vid.videoWidth || 16) / (vid.videoHeight || 9), cr = bw / bh; let w = bw, hh = bh, ox = 0, oy = 0; if (vr > cr) { hh = bw / vr; oy = (bh - hh) / 2 } else { w = bh * vr; ox = (bw - w) / 2 } return { w, hh, ox, oy } }
+function frameAt(vt) { const f = clip?.all || []; let lo = 0, hi = f.length - 1; if (hi < 0) return null; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (f[m].vt <= vt + 1e-6) lo = m; else hi = m - 1 } return f[lo] }
+function drawFrame(lm) {
+  octx.clearRect(0, 0, ov.width, ov.height);
+  const { w, hh, ox, oy } = box(), P = (q) => [ox + q.x * w, oy + q.y * hh], d = devicePixelRatio;
+  if (cur) { // hand path of the selected swing, coloured by phase
+    const rows = cur.run.rows, ix = cur.idx;
+    const seg = (a, b, col) => { octx.strokeStyle = col; octx.lineWidth = 3 * d; octx.beginPath(); for (let i = a; i <= b; i++) { const q = rows[i].lm, [x, y] = P({ x: (q[15].x + q[16].x) / 2, y: (q[15].y + q[16].y) / 2 }); i === a ? octx.moveTo(x, y) : octx.lineTo(x, y) } octx.stroke() };
+    seg(ix.addr, ix.top, '#4fb3e8'); seg(ix.top, ix.impact, '#ff7a1a'); seg(ix.impact, ix.fin, '#f2b705');
+    if (ix.cross >= 0 && clip.view === 'front') { const q = rows[ix.cross].lm, [x, y] = P(q[ix.cross >= 0 ? (clip.hand === 'L' ? 15 : 16) : 16]); octx.fillStyle = '#fff'; octx.beginPath(); octx.arc(x, y, 6 * d, 0, 7); octx.fill() }
+  }
+  if (!lm) return;
+  octx.strokeStyle = 'rgba(255,255,255,.85)'; octx.lineWidth = 2.5 * d;
+  BONES.forEach(([a, b]) => { const [x1, y1] = P(lm[a]), [x2, y2] = P(lm[b]); octx.beginPath(); octx.moveTo(x1, y1); octx.lineTo(x2, y2); octx.stroke() });
+  const tw = clip?.hand === 'L' ? 15 : 16, lw = clip?.hand === 'L' ? 16 : 15;
+  for (const [i, col] of [[lw, '#4fb3e8'], [tw, '#ff7a1a']]) { const [x, y] = P(lm[i]); octx.fillStyle = col; octx.beginPath(); octx.arc(x, y, 5 * d, 0, 7); octx.fill() }
+}
+function rvDraw() { const f = frameAt(vid.currentTime); drawFrame(f?.lm); $('#rvTime').textContent = `${(vid.currentTime / (clip?.slow || 1)).toFixed(2)} s` }
+function rvLoop() { rvDraw(); if (!vid.paused) drawState.raf = requestAnimationFrame(rvLoop) }
+async function goTo(vt) { if (!vid.getAttribute('src')) { drawFrame(frameAt(vt)?.lm); return } vid.pause(); await seek(vt); rvDraw() }
+$('#phases').addEventListener('click', (e) => { const b = e.target.closest('[data-vt]'); if (b) goTo(+b.dataset.vt) });
+$('#swingPick').addEventListener('click', (e) => { const b = e.target.closest('[data-sw]'); if (b) selectSwing(+b.dataset.sw) });
+$('#rvPlay').addEventListener('click', () => { if (vid.paused) { vid.playbackRate = +$('#rvSpeed').value; vid.play(); rvLoop() } else vid.pause() });
+vid.addEventListener('play', () => { $('#rvPlay').textContent = 'Pause' }); vid.addEventListener('pause', () => { $('#rvPlay').textContent = 'Play'; if (clip) rvDraw() });
+$('#rvSpeed').addEventListener('change', (e) => { vid.playbackRate = +e.target.value });
+const stepFrame = (dir) => goTo(Math.max(0, Math.min(vid.duration, vid.currentTime + dir / (clip?.fileFps || 30))));
+$('#rvBack').addEventListener('click', () => stepFrame(-1)); $('#rvFwd').addEventListener('click', () => stepFrame(1));
+new ResizeObserver(() => { sizeOverlay(); if (clip) rvDraw() }).observe(ov);
+$('#newClip').addEventListener('click', () => { vid.pause(); if (vid.src) URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); vid.load(); clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height); ['#setupNotes', '#prio', '#scoreCard', '#swingAI'].forEach((x) => $(x).classList.add('hide')); $('#saveSwing').disabled = $('#askSwing').disabled = true; $('#stage').classList.add('hide'); $('#review').classList.add('hide'); $('#swingPick').classList.add('hide'); $('#drop').classList.remove('hide'); status('') });
+const onPick = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) analyze(f).catch((err) => { console.error(err); status(err.message); $('#prog').classList.add('hide') }) };
+$('#file').addEventListener('change', onPick); $('#rec').addEventListener('change', onPick);
+$('#drop').addEventListener('dragover', (e) => e.preventDefault());
+$('#drop').addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f?.type.startsWith('video')) analyze(f).catch((err) => status(err.message)) });
+
+/* ---------- history ---------- */
+$('#saveSwing').addEventListener('click', () => {
+  if (!cur) return;
+  hist.push({ ts: Date.now(), hand: clip.hand, view: clip.view, metrics: cur.metrics, grades: cur.grades, priority: cur.priority, height: +settings.height || null });
+  hist = hist.slice(-300); localStorage.setItem(HKEY, JSON.stringify(hist));
+  $('#saveSwing').disabled = true; status('Saved to history on this device.'); kpis(cur);
+});
+function renderHist() {
+  $('#histNote').textContent = hist.length ? `${hist.length} swing${hist.length > 1 ? 's' : ''} saved on this device, newest first.` : 'Save swings from the Swing tab to see your trend here.';
+  const table = (view, rows) => {
+    const METRICS = metricsFor(view), cols = METRICS.map((m) => `<th class="n">${esc(m.name)}</th>`).join('');
+    return `<h3 style="margin:8px 0">${view === 'behind' ? 'Behind view' : 'Front view'}</h3><div class="scroll"><table><thead><tr><th>Date</th>${cols}<th class="n">Peak hand speed</th><th>Work on</th></tr></thead><tbody>` + rows.slice().reverse().map((h) => `<tr><td style="white-space:nowrap">${new Date(h.ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</td>${METRICS.map((m) => `<td class="n"><span class="pill ${h.grades[m.key] || 'na'}">${fmtVal(m.key, h.metrics[m.key])}</span></td>`).join('')}<td class="n">${h.height ? r0(h.metrics.peakHandSpeed * .28 * h.height) / 100 + ' m/s' : r0(h.metrics.peakHandSpeed * 10) / 10 + ' torso/s'}</td><td>${esc(METRICS.find((m) => m.key === h.priority)?.name || 'Nothing')}</td></tr>`).join('') + '</tbody></table></div>';
+  };
+  $('#histT').innerHTML = ['front', 'behind'].map((v) => { const rows = hist.filter((h) => (h.view || 'front') === v); return rows.length ? table(v, rows) : '' }).join('');
+}
+$('#clearHist').addEventListener('click', () => { if (!hist.length) return; hist = []; localStorage.setItem(HKEY, '[]'); renderHist(); kpis(cur) });
+
+/* ---------- Claude ---------- */
+let sampleFn = null;
+const CKEY = 'cos.claude';
+const cCfg = () => load(CKEY, {});
+const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob) });
+const proxySample = Object.assign(async (prompt, opts = {}) => {
+  const { url, pass } = cCfg();
+  if (!url || !pass) { const e = new Error('Open "Claude connection" below and enter the server address and passcode.'); e.code = 'not_set'; throw e }
+  const images = []; for (const im of (opts.images || []).slice(0, 4)) images.push(await b64(im));
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-coach-passcode': pass }, body: JSON.stringify({ prompt, images }) });
+  if (!r.ok) { let c = ''; try { c = (await r.json()).error } catch (e) { } const e = new Error(c === 'bad_passcode' ? 'Wrong passcode. Check "Claude connection".' : c || ('error ' + r.status)); e.code = r.status === 429 ? 'rate_limited' : c; throw e }
+  const rd = r.body.getReader(), dec = new TextDecoder(); let text = '';
+  for (; ;) { const { done, value } = await rd.read(); if (done) break; text += dec.decode(value, { stream: true }); opts.onText?.({ text }) }
+  return { text };
+}, { limits: async () => ({ images: true }) });
+function useProxy() {
+  sampleFn = proxySample; const c = cCfg(); $('#cUrl').value = c.url || ''; $('#cPass').value = c.pass || ''; $('#cSetup').classList.remove('hide');
+  if (!c.url || !c.pass) $('#cSetup').open = true;
+}
+$('#cForm').addEventListener('submit', (e) => { e.preventDefault(); localStorage.setItem(CKEY, JSON.stringify({ url: $('#cUrl').value.trim(), pass: $('#cPass').value })); $('#cSetup').open = false; $('#cNote').textContent = 'Saved on this device.' });
+
+function grab() { const c = document.createElement('canvas'); const w = 480, h = Math.round(480 * vid.videoHeight / vid.videoWidth) || 270; c.width = w; c.height = h; c.getContext('2d').drawImage(vid, 0, 0, w, h); return new Promise((r) => c.toBlob(r, 'image/jpeg', .8)) }
+async function getKeyframes() {
+  if (keyframes) return keyframes;
+  const rows = cur.run.rows, ix = cur.idx, out = [];
+  for (const k of [ix.addr, ix.top, ix.impact, ix.fin]) { await seek(rows[k].vt); out.push(await grab()) }
+  await seek(rows[ix.addr].vt); rvDraw();
+  return keyframes = out;
+}
+function swingPrompt(sw) {
+  const METRICS = metricsFor(clip.view), m = sw.metrics, lines = METRICS.map(({ key, name }) => `- ${name}: ${fmtVal(key, m[key])}${m[key] == null ? ' (not measured)' : ''}, target ${targetText(key)}, grade ${GRADE[sw.grades[key]]}`);
+  const prev = hist.filter((h) => (h.view || 'front') === clip.view).slice(-15); const avg = (k) => { const v = prev.map((h) => h.metrics[k]).filter(Number.isFinite); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length) : null };
+  const trend = prev.length ? `\nAverages of the golfer's last ${prev.length} saved swings: ` + METRICS.map(({ key, name }) => `${name} ${avg(key) == null ? '–' : fmtVal(key, avg(key))}`).join('; ') : '\nNo earlier saved swings.';
+  const front = clip.view === 'front';
+  return `Coach this golf swing. The four images are ${front ? 'face-on' : 'down-the-line (camera behind the hands, looking at the target)'} frames at address, top of the backswing, impact and finish.
+Golfer: ${clip.hand === 'L' ? 'left' : 'right'}-handed${settings.height ? `, ${settings.height} cm tall` : ''}.
+
+Swing model you coach (arms-led, not ground-force or hip-led):
+- Takeaway goes low and back before the hands lift; the trail arm starts extending early.
+- The arms start the downswing and swing inside-out; the body follows and acts as a stabiliser, not the engine.
+- Clubhead speed comes from the trail hand overtaking the lead hand through impact (the speed difference between the hands).
+- After passing, the trail hand travels up over the lead shoulder (draw), not around the body (hook).
+
+Measured from video (estimates from one phone camera, ${front ? 'face-on' : 'down-the-line'}):
+${lines.join('\n')}
+- Peak hand speed: ${r0(m.peakHandSpeed * 10) / 10} torso lengths/s${front ? `; trail-hand speed edge over the lead hand: ${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10} torso lengths/s` : ''}
+- Tempo backswing:downswing ${m.tempo ? r0(m.tempo * 10) / 10 : '–'}:1, downswing ${r0(m.downswingS * 1000)} ms
+${front ? `- Shoulders most turned ${r0(m.shoulderLagMs)} ms and hips ${r0(m.hipLagMs)} ms after the hands reached the top (positive = arms first)` : '- From this view the club path is judged from the hands; the club itself is not tracked.'}
+${trend}
+
+Reply in under 180 words with: the one biggest priority and why it costs speed or direction; one drill for the range; the feel to chase. If the pictures contradict a number, say so. Plain words, no headings.`;
+}
+$('#askSwing').addEventListener('click', async () => {
+  if (!cur) return;
+  const box = $('#swingAI'), btn = $('#askSwing');
+  if (!sampleFn) { box.classList.remove('hide'); box.textContent = 'Claude is not available in this view.'; return }
+  btn.disabled = true; box.classList.remove('hide'); box.textContent = 'Getting keyframes…';
+  try {
+    let images = []; try { const l = await sampleFn?.limits?.(); if (l?.images) images = await getKeyframes() } catch (e) { }
+    box.textContent = 'Thinking…';
+    const r = await sampleFn(swingPrompt(cur), { images, onText: ({ text }) => { box.textContent = text } }); box.textContent = r.text;
+  } catch (e) { box.textContent = e.code === 'not_set' || e.code === 'bad_passcode' ? e.message : e.code === 'rate_limited' ? 'Claude is busy. Try again in a minute.' : e.code === 'not_granted' ? 'Claude access was not allowed for this page.' : 'Could not reach Claude: ' + (e.message || e.code) }
+  btn.disabled = false;
+});
+
+/* ---------- boot ---------- */
+kpis(null);
+{ const h = location.hash.slice(1); if (['swing', 'history', 'setup'].includes(h)) show(h) }
+(async () => { try { const s = typeof claude !== 'undefined' && await claude.use('sample'); if (s) sampleFn = s; else useProxy() } catch (e) { useProxy() } })();
+// Test hook: show results for landmark frames without a video (used by the browser smoke test).
+window.__cos = { PROFILE, demo(frames, hand = 'R', view = 'front') {
+  const rows = frames.map((f) => ({ ...f, vt: f.t })); const res = analyzeRun(rows, { hand, view });
+  const run = { frames: rows, rows: rows.filter((f) => f.lm), ...res };
+  clip = { runs: [run], swings: res.swings.map((sw) => ({ ...sw, run })), slow: 1, hand, view, fileFps: 120, fpsA: 120, notes: setupCheck(rows, hand, view), all: rows };
+  $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#review').classList.remove('hide'); sizeOverlay();
+  if (clip.swings.length) selectSwing(0);
+  return clip.swings.length;
+} };
+</script>
+</body>
+</html>

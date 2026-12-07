@@ -1,0 +1,4 @@
+# The page sends its own passcode header instead of a Supabase login,
+# so the function does not require a Supabase JWT.
+[functions.swing-coach]
+verify_jwt = false
