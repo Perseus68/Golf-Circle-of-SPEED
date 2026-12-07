@@ -23,6 +23,8 @@ export const PROFILE = {
   releaseDeg:    { good: 45,  ok: 30,  better: 'high' }, // after crossover: up over the lead shoulder vs around the body
   headDrift:     { good: 0.15, ok: 0.25, better: 'low' }, // torso lengths
   hipSway:       { good: 0.20, ok: 0.35, better: 'low' }, // torso lengths
+  shoulderLoad:  { good: 0.55, ok: 0.75, better: 'low' }, // shoulder width at the top / at address (smaller = more turned, loaded)
+  trailArmImpactDeg: { good: 160, ok: 145, better: 'high' }, // trail elbow just after impact (180 = fully extended)
   // Behind view (first-guess targets: tune them with real swings)
   insideDrop:    { good: 0.05, ok: -0.05, better: 'high' }, // hands lower/closer to the body coming down than going up, at hip height
   pathOutDeg:    { good: [25, 60], ok: [15, 70], better: 'range' }, // hands travel out toward the ball, hip height to impact
@@ -40,10 +42,14 @@ export const METRICS_FRONT = [
     cue: 'Hands travel back low, close to the ground, before they lift.' },
   { key: 'trailElbowDeg', name: 'Trail arm extends early', unit: '°',
     cue: 'Trail arm stays long through the takeaway instead of folding early.' },
+  { key: 'shoulderLoad', name: 'Shoulders load the backswing', unit: '',
+    cue: 'The shoulders turn fully so the backswing is loaded; the club stays under the shoulder line.' },
   { key: 'armsFirstMs',   name: 'Arms start the downswing', unit: ' ms',
     cue: 'Arms start down first; shoulders and hips follow on their own.' },
   { key: 'crossoverMs',   name: 'Trail hand overtakes lead hand', unit: ' ms',
     cue: 'Trail hand passes the lead hand right at or just after impact.' },
+  { key: 'trailArmImpactDeg', name: 'Trail arm fires through impact', unit: '°',
+    cue: 'The trail arm extends hard through the ball, pushing the trail hand past the lead hand.' },
   { key: 'releaseDeg',    name: 'Release up over the lead shoulder', unit: '°',
     cue: 'After passing, the trail hand travels up over the lead shoulder, not around the body.' },
   { key: 'headDrift',     name: 'Head stays steady', unit: ' torso lengths',
@@ -232,6 +238,11 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
     else if (wasBehind) { cross = i; break; }
   }
   m.crossoverMs = cross >= 0 ? (T(cross) - T(impact)) * 1000 : null;
+
+  // Shoulder load: how narrow the shoulders look face-on at the top compared with address.
+  m.shoulderLoad = s.shW[addr] > 0.05 * s.S ? s.shW[top] / s.shW[addr] : null;
+  // Trail arm through impact: elbow angle 50 ms after impact.
+  m.trailArmImpactDeg = s.elbow[idxAt(s, T(impact) + 0.05)];
 
   // Hand speed gap: how much faster the trail hand moves than the lead hand at its peak.
   let gap = -Infinity;
