@@ -1,0 +1,267 @@
+// Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
+// Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
+//
+// Input frames: [{t, lm}] where t is REAL time in seconds (slow-motion already undone)
+// and lm is the 33 MediaPipe pose landmarks [{x, y, visibility}] in 0..1 image coordinates
+// (x to the right, y down), or null when no body was found.
+//
+// Everything is converted to "canonical" coordinates first: x grows toward the target and
+// "lead"/"trail" replace left/right, so a left-handed golfer is handled by the same code.
+// Distances are in torso lengths (shoulder midpoint to hip midpoint), so the numbers do not
+// depend on how far away the camera stands.
+
+export const PROFILE = {
+  // Each metric: good / ok thresholds and which way is better.
+  takeawayDeg:   { good: 30,  ok: 45,  better: 'low'  }, // hands' rise angle in the first part of the takeaway
+  trailElbowDeg: { good: 155, ok: 140, better: 'high' }, // straightest the trail arm stays until hip height
+  armsFirstMs:   { good: 0,   ok: -40, better: 'high' }, // arms start down before the body unwinds (ms)
+  crossoverMs:   { good: [-20, 80], ok: [-60, 150], better: 'range' }, // trail hand passes lead hand, vs impact (ms)
+  releaseDeg:    { good: 45,  ok: 30,  better: 'high' }, // after crossover: up over the lead shoulder vs around the body
+  headDrift:     { good: 0.15, ok: 0.25, better: 'low' }, // torso lengths
+  hipSway:       { good: 0.20, ok: 0.35, better: 'low' }, // torso lengths
+  // Detection settings
+  minPeakSpeed: 6,    // torso lengths per second: slower hand peaks are not counted as swings
+  stillSpeed: 1.0,    // below this the hands count as still (address)
+  minGap: 1.2,        // seconds between swings
+};
+
+export const METRICS = [
+  { key: 'takeawayDeg',   name: 'Low and back takeaway', unit: '°',
+    cue: 'Hands travel back low, close to the ground, before they lift.' },
+  { key: 'trailElbowDeg', name: 'Trail arm extends early', unit: '°',
+    cue: 'Trail arm stays long through the takeaway instead of folding early.' },
+  { key: 'armsFirstMs',   name: 'Arms start the downswing', unit: ' ms',
+    cue: 'Arms start down first; shoulders and hips follow on their own.' },
+  { key: 'crossoverMs',   name: 'Trail hand overtakes lead hand', unit: ' ms',
+    cue: 'Trail hand passes the lead hand right at or just after impact.' },
+  { key: 'releaseDeg',    name: 'Release up over the lead shoulder', unit: '°',
+    cue: 'After passing, the trail hand travels up over the lead shoulder, not around the body.' },
+  { key: 'headDrift',     name: 'Head stays steady', unit: ' torso lengths',
+    cue: 'The body stabilises: head stays in place while the arms swing.' },
+  { key: 'hipSway',       name: 'Hips stay centred', unit: ' torso lengths',
+    cue: 'Hips turn in place rather than sliding toward or away from the target.' },
+];
+
+const LEFT = { sh: 11, el: 13, wr: 15, idx: 19, hip: 23, ank: 27 };
+const RIGHT = { sh: 12, el: 14, wr: 16, idx: 20, hip: 24, ank: 28 };
+
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const median = (a) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
+const deg = (r) => r * 180 / Math.PI;
+function angleAt(a, b, c) { // angle ABC in degrees
+  const v1 = { x: a.x - b.x, y: a.y - b.y }, v2 = { x: c.x - b.x, y: c.y - b.y };
+  const d = Math.hypot(v1.x, v1.y) * Math.hypot(v2.x, v2.y) || 1;
+  return deg(Math.acos(Math.max(-1, Math.min(1, (v1.x * v2.x + v1.y * v2.y) / d))));
+}
+
+/** Convert one frame of landmarks to canonical points. hand: 'R' or 'L'. */
+export function canon(lm, hand = 'R') {
+  const flip = hand === 'L';
+  const P = (i) => ({ x: flip ? 1 - lm[i].x : lm[i].x, y: lm[i].y, v: lm[i].visibility ?? 1 });
+  // Right-handed golfer facing the camera: lead side is the body's left.
+  const L = flip ? RIGHT : LEFT, T = flip ? LEFT : RIGHT;
+  const p = {
+    nose: P(0),
+    lS: P(L.sh), lE: P(L.el), lW: P(L.wr), lH: P(L.hip), lA: P(L.ank),
+    tS: P(T.sh), tE: P(T.el), tW: P(T.wr), tH: P(T.hip), tA: P(T.ank),
+  };
+  p.hands = mid(p.lW, p.tW);
+  p.shM = mid(p.lS, p.tS);
+  p.hipM = mid(p.lH, p.tH);
+  p.torso = dist(p.shM, p.hipM);
+  return p;
+}
+
+function smoothSeries(arr, half) {
+  if (half < 1) return arr.slice();
+  return arr.map((_, i) => {
+    let s = 0, n = 0;
+    for (let k = Math.max(0, i - half); k <= Math.min(arr.length - 1, i + half); k++) { s += arr[k]; n++; }
+    return s / n;
+  });
+}
+
+/** Build smoothed per-frame series for one continuous run of frames. */
+export function series(frames, hand = 'R') {
+  const rows = frames.filter((f) => f.lm).map((f) => ({ t: f.t, p: canon(f.lm, hand) }));
+  if (rows.length < 8) return null;
+  const dt = median(rows.slice(1).map((r, i) => r.t - rows[i].t)) || 1 / 60;
+  const fps = 1 / dt;
+  const half = Math.max(1, Math.round(0.012 * fps));
+  const S = median(rows.map((r) => r.p.torso)) || 0.25;
+  const pick = (fn) => smoothSeries(rows.map((r) => fn(r.p)), half);
+  const s = {
+    t: rows.map((r) => r.t), fps, S, n: rows.length, raw: rows.map((r) => r.p),
+    hx: pick((p) => p.hands.x), hy: pick((p) => p.hands.y),
+    lWx: pick((p) => p.lW.x), lWy: pick((p) => p.lW.y),
+    tWx: pick((p) => p.tW.x), tWy: pick((p) => p.tW.y),
+    noseX: pick((p) => p.nose.x), noseY: pick((p) => p.nose.y),
+    hipX: pick((p) => p.hipM.x), hipY: pick((p) => p.hipM.y),
+    shW: pick((p) => Math.abs(p.lS.x - p.tS.x)), hipW: pick((p) => Math.abs(p.lH.x - p.tH.x)),
+    elbow: pick((p) => angleAt(p.tS, p.tE, p.tW)),
+  };
+  const vel = (xs, ys) => xs.map((_, i) => {
+    const a = Math.max(0, i - 1), b = Math.min(xs.length - 1, i + 1);
+    const d = s.t[b] - s.t[a];
+    return d > 0 && d < 4 * dt ? Math.hypot(xs[b] - xs[a], ys[b] - ys[a]) / d / S : 0;
+  });
+  s.v = vel(s.hx, s.hy);
+  s.vL = vel(s.lWx, s.lWy);
+  s.vT = vel(s.tWx, s.tWy);
+  return s;
+}
+
+const idxAt = (s, t) => { let i = 0; while (i < s.n - 1 && s.t[i] < t) i++; return i; };
+function argBy(s, a, b, fn, better) { // index in [a,b] where fn(i) is lowest ('min') or highest ('max')
+  let best = -1, bv = better === 'min' ? Infinity : -Infinity;
+  for (let i = Math.max(0, a); i <= Math.min(s.n - 1, b); i++) {
+    const v = fn(i);
+    if (better === 'min' ? v < bv : v > bv) { bv = v; best = i; }
+  }
+  return best;
+}
+
+/** Find swings and their phases in one continuous series. */
+export function findSwings(s, profile = PROFILE) {
+  const peaks = [];
+  for (let i = 1; i < s.n - 1; i++) {
+    if (s.v[i] < profile.minPeakSpeed) continue;
+    const a = idxAt(s, s.t[i] - 0.3), b = idxAt(s, s.t[i] + 0.3);
+    if (argBy(s, a, b, (k) => s.v[k], 'max') === i) peaks.push(i);
+  }
+  peaks.sort((a, b) => s.v[b] - s.v[a]);
+  const chosen = [];
+  for (const p of peaks) if (chosen.every((q) => Math.abs(s.t[q] - s.t[p]) >= profile.minGap)) chosen.push(p);
+  chosen.sort((a, b) => a - b);
+
+  const swings = [];
+  for (const p of chosen) {
+    const top = argBy(s, idxAt(s, s.t[p] - 1.6), p, (k) => -s.hy[k], 'max'); // highest hands before the peak
+    if (top < 0 || s.hy[top] > s.hipY[top] - 0.3 * s.S) continue; // hands never got above the hips: not a full swing
+    const impact = argBy(s, top + 1, idxAt(s, s.t[top] + 0.8), (k) => s.hy[k], 'max'); // lowest hands after the top
+    if (impact <= top) continue;
+    // Address: from the fastest point of the backswing, walk back until the hands were still.
+    // (The hands are also briefly still at the top, so the walk cannot start there.)
+    let addr = argBy(s, idxAt(s, s.t[top] - 1.5), top, (k) => s.v[k], 'max'), found = false;
+    while (addr > 0 && s.t[top] - s.t[addr] < 3.5) { if (s.v[addr] < profile.stillSpeed) { found = true; break; } addr--; }
+    if (!found) addr = idxAt(s, s.t[top] - 1.0);
+    let fin = idxAt(s, s.t[impact] + 0.2);
+    while (fin < s.n - 1 && s.v[fin] >= profile.stillSpeed * 1.5 && s.t[fin] - s.t[impact] < 1.2) fin++;
+    swings.push({ addr, top, impact, fin, peak: p, addressFound: found });
+  }
+  return swings;
+}
+
+function grade(key, v, profile) {
+  const r = profile[key];
+  if (v == null || !Number.isFinite(v) || !r) return 'na';
+  if (r.better === 'range') return v >= r.good[0] && v <= r.good[1] ? 'good' : v >= r.ok[0] && v <= r.ok[1] ? 'ok' : 'work';
+  if (r.better === 'low') return v <= r.good ? 'good' : v <= r.ok ? 'ok' : 'work';
+  return v >= r.good ? 'good' : v >= r.ok ? 'ok' : 'work';
+}
+
+export function targetText(key, profile = PROFILE) {
+  const r = profile[key], u = METRICS.find((m) => m.key === key)?.unit || '';
+  if (!r) return '';
+  if (r.better === 'range') return `${r.good[0]} to ${r.good[1]}${u}`;
+  return `${r.better === 'low' ? '≤' : '≥'} ${r.good}${u}`;
+}
+
+/** Measure one swing. */
+export function measure(s, sw, profile = PROFILE) {
+  const { addr, top, impact, fin } = sw;
+  const T = (i) => s.t[i];
+  const m = {};
+
+  // 1. Takeaway: rise angle while the hands move back the first half torso length.
+  let j = addr;
+  while (j < top && s.hx[addr] - s.hx[j] < 0.5 * s.S) j++;
+  const back = (s.hx[addr] - s.hx[j]) / s.S, rise = (s.hy[addr] - s.hy[j]) / s.S;
+  m.takeawayDeg = back > 0.05 ? deg(Math.atan2(rise, back)) : null;
+
+  // 2. Trail arm: straightest it stays from address until the hands reach hip height.
+  let k2 = addr;
+  while (k2 < top && s.hy[k2] > s.hipY[k2]) k2++;
+  let minEl = Infinity;
+  for (let i = addr; i <= k2; i++) minEl = Math.min(minEl, s.elbow[i]);
+  m.trailElbowDeg = Number.isFinite(minEl) ? minEl : null;
+
+  // 3. Arms first: when shoulders and hips are most turned (narrowest face-on) vs when the hands start down.
+  const from = addr + Math.floor((top - addr) / 2);
+  const shT = T(argBy(s, from, impact, (i) => s.shW[i], 'min'));
+  const hipT = T(argBy(s, from, impact, (i) => s.hipW[i], 'min'));
+  m.shoulderLagMs = (shT - T(top)) * 1000;
+  m.hipLagMs = (hipT - T(top)) * 1000;
+  m.armsFirstMs = Math.min(m.shoulderLagMs, m.hipLagMs);
+
+  // 4. Crossover: the trail wrist moves past the lead wrist toward the target.
+  const gx = (i) => s.tWx[i] - s.lWx[i];
+  let cross = -1, wasBehind = false;
+  const end = idxAt(s, T(impact) + 0.25);
+  for (let i = top; i <= end; i++) {
+    if (gx(i) <= 0) wasBehind = true;
+    else if (wasBehind) { cross = i; break; }
+  }
+  m.crossoverMs = cross >= 0 ? (T(cross) - T(impact)) * 1000 : null;
+
+  // Hand speed gap: how much faster the trail hand moves than the lead hand at its peak.
+  let gap = -Infinity;
+  for (let i = top; i <= idxAt(s, T(impact) + 0.1); i++) gap = Math.max(gap, s.vT[i] - s.vL[i]);
+  m.speedGap = Number.isFinite(gap) ? gap : null;
+
+  // 5. Release direction: trail wrist path for 0.12 s after the crossover (or impact).
+  const r0 = cross >= 0 ? cross : impact, r1 = idxAt(s, T(r0) + 0.12);
+  const dx = s.tWx[r1] - s.tWx[r0], dy = s.tWy[r0] - s.tWy[r1];
+  m.releaseDeg = r1 > r0 && Math.hypot(dx, dy) > 0.05 * s.S ? deg(Math.atan2(dy, dx)) : null;
+
+  // 6-7. Stability from address to impact.
+  let head = 0, hip = 0;
+  for (let i = addr; i <= impact; i++) {
+    head = Math.max(head, Math.hypot(s.noseX[i] - s.noseX[addr], s.noseY[i] - s.noseY[addr]) / s.S);
+    hip = Math.max(hip, Math.abs(s.hipX[i] - s.hipX[addr]) / s.S);
+  }
+  m.headDrift = head;
+  m.hipSway = hip;
+
+  // Speed and tempo (reported, not graded).
+  m.peakHandSpeed = Math.max(...s.v.slice(top, fin + 1));
+  m.backswingS = T(top) - T(addr);
+  m.downswingS = T(impact) - T(top);
+  m.tempo = m.downswingS > 0 ? m.backswingS / m.downswingS : null;
+
+  const grades = {};
+  for (const { key } of METRICS) grades[key] = grade(key, m[key], profile);
+  const order = METRICS.map((x) => x.key);
+  const priority = order.find((k) => grades[k] === 'work') || order.find((k) => grades[k] === 'ok') || null;
+  const warnings = [];
+  if (!sw.addressFound) warnings.push('No still address position found before this swing; takeaway numbers are less reliable.');
+  if (m.downswingS > 0.7) warnings.push('The downswing took longer than 0.7 s. If this is a slow-motion video, set "Video speed" to how much it is slowed.');
+  if (s.fps < 50) warnings.push(`Only about ${Math.round(s.fps)} frames per second were available; timing numbers are rough. Film in slow motion (120 or 240 fps).`);
+  return {
+    times: { address: T(addr), top: T(top), impact: T(impact), finish: T(fin), crossover: cross >= 0 ? T(cross) : null },
+    idx: { addr, top, impact, fin, cross },
+    metrics: m, grades, priority, warnings,
+  };
+}
+
+/** Check that the camera setup suits face-on analysis. */
+export function setupCheck(frames, hand = 'R') {
+  const ps = frames.filter((f) => f.lm).map((f) => ({ lm: f.lm, p: canon(f.lm, hand) }));
+  const notes = [];
+  if (!ps.length) return ['No golfer was found in the video.'];
+  const feet = ps.filter(({ lm }) => (lm[27].visibility ?? 1) > 0.5 && (lm[28].visibility ?? 1) > 0.5 && lm[27].y < 0.99 && lm[28].y < 0.99).length / ps.length;
+  if (feet < 0.7) notes.push('Feet are often out of frame. Step the camera back so the whole body and club fit.');
+  const h = median(ps.map(({ p }) => (p.lA.y + p.tA.y) / 2 - p.nose.y));
+  if (h < 0.4) notes.push('The golfer is small in the frame. Move the camera closer (golfer about two thirds of the frame height).');
+  const w = median(ps.slice(0, Math.max(3, Math.round(ps.length / 10))).map(({ p }) => Math.abs(p.lS.x - p.tS.x) / (p.torso || 1)));
+  if (w < 0.45) notes.push('The shoulders look narrow at address, so the camera may be behind or angled. Face-on means square to the golfer, level with the hands.');
+  return notes;
+}
+
+/** Full analysis of one continuous run of frames. */
+export function analyzeRun(frames, { hand = 'R', profile = PROFILE } = {}) {
+  const s = series(frames, hand);
+  if (!s) return { s: null, swings: [] };
+  return { s, swings: findSwings(s, profile).map((sw) => measure(s, sw, profile)) };
+}
