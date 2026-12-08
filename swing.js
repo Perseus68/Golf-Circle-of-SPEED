@@ -433,7 +433,9 @@ export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'fron
     const r = measure(s, sw, profile, view);
     let n = 0; for (let i = sw.addr; i <= sw.fin; i++) if (rows[i]?.handFixed) n++;
     r.handFixes = n;
-    if (n > 0.15 * (sw.fin - sw.addr + 1)) r.warnings.push(`The tracker lost your hands in ${n} frames of this swing (for example on the feet), and the app filled those in. Numbers may be less accurate; a plainer background and brighter light help.`);
+    const tot = sw.fin - sw.addr + 1;
+    if (n > 0 && n <= 0.15 * tot) r.warnings.push(`Correction: the tracker jumped off your hands in ${n} of ${tot} frames of this swing (for example to the feet). The app filled those frames in from the frames around them.`);
+    if (n > 0.15 * tot) r.warnings.push(`The tracker lost your hands in ${n} frames of this swing (for example on the feet), and the app filled those in. Numbers may be less accurate; a plainer background and brighter light help.`);
     return r;
   }) };
 }
