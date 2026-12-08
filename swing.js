@@ -203,8 +203,16 @@ export function findSwings(s, profile = PROFILE) {
     if (impact <= top) continue;
     // Address: from the fastest point of the backswing, walk back until the hands were still.
     // (The hands are also briefly still at the top, so the walk cannot start there.)
+    // Address must be a real pause with the hands low (below the hips) for about 0.2 s: a slow early takeaway
+    // or a pause partway up must not count as address.
     let addr = argBy(s, idxAt(s, s.t[top] - 1.5), top, (k) => s.v[k], 'max'), found = false;
-    while (addr > 0 && s.t[top] - s.t[addr] < 3.5) { if (s.v[addr] < profile.stillSpeed) { found = true; break; } addr--; }
+    const settled = (i) => {
+      if (s.hy[i] <= s.hipY[i]) return false;
+      const a = idxAt(s, s.t[i] - 0.2); let still = 0;
+      for (let k = a; k <= i; k++) if (s.v[k] < 0.5 * profile.stillSpeed) still++;
+      return i - a >= 2 && still >= 0.8 * (i - a + 1);
+    };
+    while (addr > 0 && s.t[top] - s.t[addr] < 6) { if (settled(addr)) { found = true; break; } addr--; }
     if (!found) addr = idxAt(s, s.t[top] - 1.0);
     let fin = idxAt(s, s.t[impact] + 0.2);
     while (fin < s.n - 1 && s.v[fin] >= profile.stillSpeed * 1.5 && s.t[fin] - s.t[impact] < 1.2) fin++;
@@ -251,8 +259,11 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   const from = addr + Math.floor((top - addr) / 2);
   const shT = T(argBy(s, from, impact, (i) => s.shW[i], 'min'));
   const hipT = T(argBy(s, from, impact, (i) => s.hipW[i], 'min'));
-  m.shoulderLagMs = (shT - T(top)) * 1000;
-  m.hipLagMs = (hipT - T(top)) * 1000;
+  // The hands often pause at the top: time the arms from the end of that pause (hands moving again).
+  let down = top; while (down < impact && s.v[down] < profile.stillSpeed) down++;
+  if (T(down) - T(top) < 0.05) down = top; // no real pause
+  m.shoulderLagMs = (shT - T(down)) * 1000;
+  m.hipLagMs = (hipT - T(down)) * 1000;
   m.armsFirstMs = Math.min(m.shoulderLagMs, m.hipLagMs);
 
   // 4. Crossover, read from the hands (index/pinky knuckles): the trail hand passes the lead hand toward the target and stays past.
