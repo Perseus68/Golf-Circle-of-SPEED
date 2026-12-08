@@ -102,9 +102,9 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
         <div id="tabBox" class="hide" style="display:grid;gap:6px;place-items:center"><div class="bar" style="justify-content:center"><button id="tabBtn" type="button">Analyse a browser tab</button></div><span class="note">On a computer (Chrome or Edge): play a swing video in another tab, for example on YouTube, share that tab, and press Stop when the swing is done. Slowing the video to ¼ speed gives better timing; set Video speed above to match.</span></div>
         <span class="note hide" id="tabNote">To analyse a swing playing in another browser tab (YouTube and similar), open this app from its own web address in Chrome or Edge on a computer. Inside Claude, browsers do not allow screen sharing.</span>
       </div>
+      <button id="cancelBtn" class="hide" type="button" style="justify-self:start">✕ Cancel analysis</button>
       <div class="stage hide" id="stage"><video id="vid" playsinline muted></video><canvas id="ov"></canvas></div>
       <div class="card hide" id="cropBar" style="display:grid;gap:8px;justify-items:center;text-align:center"><b>Crop: press and drag on the video above to draw a box around the golfer.</b><span class="note">Leave room for the club at the top of the backswing and at the finish. Drag again to redraw.</span><div class="bar" style="justify-content:center"><button id="cropUse" class="pri" type="button" disabled>Use this box</button><button id="cropAll" type="button">Whole frame (no crop)</button></div></div>
-      <button id="cancelBtn" class="hide" type="button">Cancel analysis</button>
       <div class="prog hide" id="prog"><i></i></div>
       <button id="tabStop" class="pri hide" type="button">Stop and analyse</button>
       <div id="swingPick" class="bar hide"></div>
@@ -340,11 +340,11 @@ function pickPose(all, prev) {
 }
 
 /* ---------- analysis ---------- */
-let cancelled = false;
+let cancelled = false, stopPlay = null;
 const CANCEL = () => Object.assign(new Error('Analysis cancelled. Pick another video when ready.'), { cancel: true });
 const checkCancel = () => { if (cancelled) throw CANCEL() };
 $('#cancelBtn').addEventListener('click', () => {
-  cancelled = true; if (!$('#cropBar').classList.contains('hide')) $('#cropAll').click();
+  cancelled = true; if (!$('#cropBar').classList.contains('hide')) $('#cropAll').click(); stopPlay?.();
   vid.pause(); $('#cancelBtn').classList.add('hide'); $('#prog').classList.add('hide');
   $('#stage').classList.add('hide'); $('#drop').classList.remove('hide'); status('Cancelling…');
 });
@@ -417,7 +417,7 @@ async function analyzeInner(file, slowOverride, opts) {
   if (playThrough) {
     const frames = []; prev = null; poseTs += 1000; clubReset();
     await new Promise((resolve) => {
-      let ended = false; const end = () => { if (ended) return; ended = true; clearTimeout(guard); resolve() };
+      let ended = false; const end = () => { if (ended) return; ended = true; stopPlay = null; clearTimeout(guard); resolve() }; stopPlay = end;
       const guard = setTimeout(end, Math.max(10, dur) * 4000 + 15000);
       vid.onended = end;
       const cb = (now, md) => {
