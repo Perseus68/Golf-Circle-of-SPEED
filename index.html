@@ -333,7 +333,7 @@ function clubFind(a, b, c, p, W, H) {
 /* Clubhead from the shaft: in each frame, find the thin straight line that leaves the hands (the shaft) by testing
    every direction, ignoring the forearms and anything that is in the background (median of the clip). The direction
    is followed from frame to frame so blurred frames do not jump; the clubhead sits a club length along it. */
-function shaftTrack(frames) {
+function shaftTrack(frames, swings = [], rows = []) {
   const fs = frames.filter((f) => f._g && f._p);
   const drop = () => frames.forEach((f) => { delete f._g; delete f._p });
   if (fs.length < 12) return drop();
@@ -510,7 +510,7 @@ async function analyzeInner(file, slowOverride, opts) {
     for (const sl of [2, 4, 8].filter((x) => x !== slow)) { analyseAll(sl); if (runs.some((r) => r.swings.length)) { speedNote = `No swing was found at the Video speed you chose, but one fits a video slowed ${sl}×. Set Video speed to match so the tempo numbers are right.`; slow = sl; break } }
     if (!speedNote) analyseAll(slow);
   }
-  runs.forEach((r) => shaftTrack(r.frames));
+  runs.forEach((r) => shaftTrack(r.frames, r.swings || [], r.frames.filter((f) => f.lm)));
   $('#prog').classList.add('hide');
   showResults(runs, { slow, hand, view, fileFps, fpsA, speedNote });
 }
@@ -523,6 +523,7 @@ function showResults(runs, { slow, hand, view, fileFps, fpsA, speedNote = '' }) 
   const mismatch = seen.view && seen.view !== view;
   // when the camera looks like the other view, ask instead of repeating it as a setup note
   const notes = setupCheck(allFrames, hand, view).filter((n) => !(mismatch && /camera may be/.test(n)));
+  if (runs.some((r) => r.frames.cameraMoved)) notes.unshift('The camera moved during this recording, so the clubhead was not tracked, and head and hip movement numbers may be off. Put the phone on a tripod or prop it up.');
   clip = { runs, swings, slow, hand, view, fileFps, fpsA, speedNote, notes: [...(speedNote ? [speedNote] : []), ...notes], all: allFrames.slice().sort((x, y) => x.vt - y.vt) };
   ['#scoreCard', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
   const va = $('#viewAsk');
@@ -617,7 +618,7 @@ function armFacts(m) {
 }
 function clubFacts(sw) {
   const C = sw.club; $('#lgClub')?.classList.toggle('hide', !C?.ok);
-  if (!C?.ok) return `<span>Clubhead <b>not tracked</b> <span class="note">(needs slow motion and a plain background)</span></span>`;
+  if (!C?.ok) return `<span>Clubhead <b>not tracked</b> <span class="note">(${sw.run?.frames?.cameraMoved ? 'the camera moved' : 'needs slow motion and a steady camera'})</span></span>`;
   const h = +settings.height, mph = h && C.maxSpeed ? C.maxSpeed * .28 * h / 100 * 2.237 : null;
   const sp = mph ? r0(mph) + ' mph' : r0(C.maxSpeed * 10) / 10 + ' torso/s';
   const when = C.maxMs == null ? '–' : Math.abs(C.maxMs) < 10 ? 'at impact' : C.maxMs > 0 ? `${r0(C.maxMs)} ms after impact` : `${r0(-C.maxMs)} ms before impact`;
