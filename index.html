@@ -520,13 +520,14 @@ $('#drop').addEventListener('drop', (e) => { e.preventDefault(); const f = e.dat
 /* ---------- analyse a swing playing in another browser tab ---------- */
 // The shared tab is recorded while it plays, then the recording runs through the same frame-by-frame analysis as a file.
 const inClaude = typeof claude !== 'undefined';
-const canTab = !!navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && !inClaude && typeof MediaRecorder !== 'undefined';
+// Same test as Court Load: show it on any computer browser that can share a tab. If sharing is blocked, the click says so.
+const canTab = !!navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && typeof MediaRecorder !== 'undefined';
 if (canTab) $('#tabBox').classList.remove('hide'); else if (inClaude) $('#tabNote').classList.remove('hide');
 let tabStop = null;
 async function analyzeTab() {
   let ctrl = null; try { if (window.CaptureController) { ctrl = new CaptureController(); ctrl.setFocusBehavior?.('no-focus-change') } } catch (e) { ctrl = null }
   const opts = { video: { frameRate: 60 }, audio: false, selfBrowserSurface: 'exclude', preferCurrentTab: false }; if (ctrl) opts.controller = ctrl;
-  let stream; try { stream = await navigator.mediaDevices.getDisplayMedia(opts) } catch (e) { status('No tab was shared.'); return }
+  let stream; try { stream = await navigator.mediaDevices.getDisplayMedia(opts) } catch (e) { status(e?.name === 'NotAllowedError' && inClaude ? 'This page is open inside Claude, which blocks tab sharing. Open https://perseus68.github.io/Golf-Circle-of-SPEED/ in Chrome or Edge instead.' : 'No tab was shared.'); return }
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#tabStop').classList.remove('hide');
   ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
   clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height);
