@@ -96,6 +96,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
       <div class="drop" id="drop">
         <b>Record or pick a swing video</b>
         <div class="bar" style="justify-content:center"><label class="btn" style="color:var(--ink);position:relative">Record video<input id="rec" type="file" accept="video/*" capture="environment" class="vh"></label><label class="btn" style="color:var(--ink);position:relative">Choose a video<input id="file" type="file" accept="video/*" class="vh"></label></div>
+        <div id="liveBox" class="hide" style="display:grid;gap:6px;place-items:center"><div class="bar" style="justify-content:center"><button id="liveBtn" type="button">Record in browser (auto-stop)</button><label class="chk">Stop after<select id="liveN" style="width:auto"><option value="1">1 swing</option><option value="3">3 swings</option><option value="5">5 swings</option></select></label></div><span class="note">Films with this device's camera and stops by itself after your last swing, so nobody has to walk back to the phone. Browsers film at 30 to 60 fps, so "Record video" (the camera app's 240 fps slow motion) still gives better timing and clubhead tracking.</span></div>
         <span class="note" id="dropTip"></span>
         <div id="tabBox" class="hide" style="display:grid;gap:6px;place-items:center"><div class="bar" style="justify-content:center"><button id="tabBtn" type="button">Analyse a browser tab</button></div><span class="note">On a computer (Chrome or Edge): play a swing video in another tab, for example on YouTube, share that tab, and press Stop when the swing is done. Slowing the video to ¼ speed gives better timing; set Video speed above to match.</span></div>
         <span class="note hide" id="tabNote">To analyse a swing playing in another browser tab (YouTube and similar), open this app from its own web address in Chrome or Edge on a computer. Inside Claude, browsers do not allow screen sharing.</span>
@@ -583,6 +584,63 @@ async function analyzeTab() {
   if (!blob.size) { status('Nothing was recorded. Try sharing the tab again.'); $('#drop').classList.remove('hide'); return }
   await analyze(new File([blob], 'shared-tab.webm', { type: blob.type }), undefined, { playThrough: true });
 }
+/* ---------- record in the browser and stop by itself after the last swing ---------- */
+const canLive = !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
+if (canLive) $('#liveBox').classList.remove('hide');
+async function analyzeLive() {
+  const want = +$('#liveN').value || 1;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', frameRate: { ideal: 60 }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }) }
+  catch (e) { status(inClaude ? 'This page is open inside Claude, which blocks the camera. Open https://perseus68.github.io/Golf-Circle-of-SPEED/ instead.' : 'The camera could not be opened. Allow camera access for this site and try again.'); return }
+  $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#tabStop').classList.remove('hide');
+  ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#viewAsk', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
+  clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height);
+  if (vid.src) URL.revokeObjectURL(vid.src);
+  vid.removeAttribute('src'); vid.srcObject = stream; await vid.play().catch(() => { });
+  await new Promise((r) => { if (vid.videoWidth) r(); else vid.onloadedmetadata = r; setTimeout(r, 2000) });
+  $('#stage').classList.toggle('tall', vid.videoHeight > vid.videoWidth); sizeOverlay();
+  const lm = await getPose();
+  const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+  const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 8e6 } : {}), chunks = [];
+  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) };
+  rec.start(500);
+  const t0 = performance.now(), MAX = 180;
+  let seen = 0, last = null, peak = false, high = false, stillSince = null, prevP = null;
+  status(`Recording. Get set and swing. Stops by itself ${want > 1 ? `after ${want} swings` : 'after the swing'}, or press Stop.`);
+  await new Promise((done) => {
+    let stopped = false; const stop = () => { if (stopped) return; stopped = true; done() };
+    tabStop = stop; stream.getVideoTracks()[0].addEventListener('ended', stop);
+    const tick = () => {
+      if (stopped) return;
+      const now = performance.now(), t = (now - t0) / 1000; if (t >= MAX) return stop();
+      if (vid.readyState >= 2) {
+        poseTs += 70; const r = lm.detectForVideo(vid, poseTs), p = pickPose(r.landmarks, prevP);
+        if (p) {
+          prevP = p; drawFrame(p);
+          const hx = (p[15].x + p[16].x) / 2, hy = (p[15].y + p[16].y) / 2, hipY = (p[23].y + p[24].y) / 2;
+          const S = Math.hypot((p[11].x + p[12].x - p[23].x - p[24].x) / 2, (p[11].y + p[12].y - p[23].y - p[24].y) / 2) || .2;
+          if (last) {
+            const v = Math.hypot(hx - last.x, hy - last.y) / Math.max(.02, t - last.t) / S;
+            if (hy < hipY - .3 * S && v < PROFILE.stillSpeed * 2) high = true; // hands up at the top
+            if (high && v > PROFILE.minPeakSpeed * .6) peak = true;             // then a fast downswing
+            if (peak && v < PROFILE.stillSpeed * 1.5) { stillSince ??= t; if (t - stillSince > 1.2) { seen++; peak = high = false; stillSince = null; status(`Swing ${seen} of ${want} seen.${seen < want ? ' Keep going.' : ' Stopping…'}`); if (seen >= want) return setTimeout(stop, 600) } }
+            else stillSince = null;
+          }
+          last = { x: hx, y: hy, t };
+        }
+      }
+      setTimeout(tick, 66);
+    };
+    tick();
+  });
+  tabStop = null; $('#tabStop').classList.add('hide');
+  await new Promise((r) => { rec.onstop = r; rec.stop() });
+  stream.getTracks().forEach((x) => x.stop()); vid.pause(); vid.srcObject = null;
+  const blob = new Blob(chunks, { type: type || 'video/webm' });
+  if (!blob.size) { status('Nothing was recorded. Try again.'); $('#drop').classList.remove('hide'); return }
+  await analyze(new File([blob], 'browser-recording.' + (/mp4/.test(type) ? 'mp4' : 'webm'), { type: blob.type }), 1, { playThrough: true });
+}
+$('#liveBtn').addEventListener('click', () => analyzeLive().catch((err) => { console.error(err); status(err.message); $('#tabStop').classList.add('hide') }));
 $('#tabBtn').addEventListener('click', () => analyzeTab().catch((err) => { console.error(err); status(err.message); $('#tabStop').classList.add('hide') }));
 $('#tabStop').addEventListener('click', () => tabStop && tabStop());
 
