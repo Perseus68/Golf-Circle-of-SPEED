@@ -19,8 +19,8 @@ export const PROFILE = {
   takeawayDeg:   { good: 30,  ok: 45,  better: 'low'  }, // hands' rise angle in the first part of the takeaway
   trailElbowDeg: { good: 155, ok: 140, better: 'high' }, // straightest the trail arm stays until hip height
   armsFirstMs:   { good: 0,   ok: -40, better: 'high' }, // arms start down before the body unwinds (ms)
-  crossoverMs:   { good: [-20, 80], ok: [-60, 150], better: 'range' }, // trail hand passes lead hand, vs impact (ms)
-  releaseDeg:    { good: 45,  ok: 30,  better: 'high' }, // after crossover: up over the lead shoulder vs around the body
+  crossoverMs:   { good: [-20, 150], ok: [-60, 250], better: 'range' }, // trail forearm passes lead forearm (elbows), vs impact (ms). Estimate: tune on real swings
+  finishHigh:    { good: 0.2, ok: 0,   better: 'high' }, // hands at the finish, torso lengths above the lead shoulder
   headDrift:     { good: 0.15, ok: 0.25, better: 'low' }, // torso lengths
   hipSway:       { good: 0.20, ok: 0.35, better: 'low' }, // torso lengths
   shoulderLoad:  { good: 0.55, ok: 0.75, better: 'low' }, // shoulder width at the top / at address (smaller = more turned, loaded)
@@ -46,12 +46,12 @@ export const METRICS_FRONT = [
     cue: 'The shoulders turn fully so the backswing is loaded; the club stays under the shoulder line.' },
   { key: 'armsFirstMs',   name: 'Arms start the downswing', unit: ' ms',
     cue: 'Arms start down first; shoulders and hips follow on their own.' },
-  { key: 'crossoverMs',   name: 'Trail hand overtakes lead hand', unit: ' ms',
-    cue: 'Trail hand passes the lead hand right at or just after impact.' },
+  { key: 'crossoverMs',   name: 'Trail forearm overtakes lead forearm', unit: ' ms',
+    cue: 'The trail arm rotates over the lead arm just after impact (read from the elbows; an estimate).' },
   { key: 'trailArmImpactDeg', name: 'Trail arm fires through impact', unit: '°',
     cue: 'The trail arm extends hard through the ball, pushing the trail hand past the lead hand.' },
-  { key: 'releaseDeg',    name: 'Release up over the lead shoulder', unit: '°',
-    cue: 'After passing, the trail hand travels up over the lead shoulder, not around the body.' },
+  { key: 'finishHigh',    name: 'Finish over the lead shoulder', unit: ' torso lengths',
+    cue: 'The hands finish high, up over the lead shoulder, not flat around the body.' },
   { key: 'headDrift',     name: 'Head stays steady', unit: ' torso lengths',
     cue: 'The body stabilises: head stays in place while the arms swing.' },
   { key: 'hipSway',       name: 'Hips stay centred', unit: ' torso lengths',
@@ -134,6 +134,7 @@ export function series(frames, hand = 'R') {
     hipX: pick((p) => p.hipM.x), hipY: pick((p) => p.hipM.y),
     shW: pick((p) => Math.abs(p.lS.x - p.tS.x)), hipW: pick((p) => Math.abs(p.lH.x - p.tH.x)),
     elbow: pick((p) => angleAt(p.tS, p.tE, p.tW)),
+    lEx: pick((p) => p.lE.x), tEx: pick((p) => p.tE.x), lSy: pick((p) => p.lS.y),
   };
   const vel = (xs, ys) => xs.map((_, i) => {
     const a = Math.max(0, i - 1), b = Math.min(xs.length - 1, i + 1);
@@ -229,13 +230,16 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   m.hipLagMs = (hipT - T(top)) * 1000;
   m.armsFirstMs = Math.min(m.shoulderLagMs, m.hipLagMs);
 
-  // 4. Crossover: the trail wrist moves past the lead wrist toward the target.
-  const gx = (i) => s.tWx[i] - s.lWx[i];
+  // 4. Crossover, read from the forearms: the trail elbow passes the lead elbow toward the target and stays past.
+  // (On the grip the wrists are only a few cm apart, closer than the tracker can separate; the elbows are far apart.)
+  const gx = (i) => s.tEx[i] - s.lEx[i];
   let cross = -1, wasBehind = false;
-  const end = idxAt(s, T(impact) + 0.25);
-  for (let i = top; i <= end; i++) {
-    if (gx(i) <= 0) wasBehind = true;
-    else if (wasBehind) { cross = i; break; }
+  const start = Math.max(top, idxAt(s, T(impact) - 0.1)), end = idxAt(s, T(impact) + 0.4), hold = Math.max(2, Math.round(0.03 * s.fps));
+  for (let i = start; i <= end; i++) {
+    if (gx(i) <= 0) { wasBehind = true; continue; }
+    if (!wasBehind) continue;
+    let ok = true; for (let k = i; k < Math.min(s.n, i + hold); k++) if (gx(k) <= 0) ok = false;
+    if (ok) { cross = i; break; }
   }
   m.crossoverMs = cross >= 0 ? (T(cross) - T(impact)) * 1000 : null;
 
@@ -249,10 +253,10 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   for (let i = top; i <= idxAt(s, T(impact) + 0.1); i++) gap = Math.max(gap, s.vT[i] - s.vL[i]);
   m.speedGap = Number.isFinite(gap) ? gap : null;
 
-  // 5. Release direction: trail wrist path for 0.12 s after the crossover (or impact).
-  const r0 = cross >= 0 ? cross : impact, r1 = idxAt(s, T(r0) + 0.12);
-  const dx = s.tWx[r1] - s.tWx[r0], dy = s.tWy[r0] - s.tWy[r1];
-  m.releaseDeg = r1 > r0 && Math.hypot(dx, dy) > 0.05 * s.S ? deg(Math.atan2(dy, dx)) : null;
+  // 5. Finish: how high the hands get above the lead shoulder after impact (a big, easy-to-track movement).
+  let best = -Infinity;
+  for (let i = impact; i < s.n && T(i) - T(impact) <= 1.2; i++) best = Math.max(best, (s.lSy[i] - s.hy[i]) / s.S);
+  m.finishHigh = Number.isFinite(best) ? best : null;
 
   // 6-7. Stability from address to impact.
   let head = 0, hip = 0;

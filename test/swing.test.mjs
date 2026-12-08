@@ -44,7 +44,7 @@ test('early trail-arm fold is flagged', () => {
 });
 
 test('late release is flagged', () => {
-  const { r } = one({ crossAfterImpactMs: 200 });
+  const { r } = one({ crossAfterImpactMs: 300 });
   assert.equal(r.swings[0].grades.crossoverMs, 'work', String(r.swings[0].metrics.crossoverMs));
 });
 
@@ -55,7 +55,7 @@ test('head sway is flagged', () => {
 
 test('left-handed mirror gives the same numbers', () => {
   const a = one({}).r.swings[0].metrics, b = one({ hand: 'L' }).r.swings[0].metrics;
-  for (const k of ['takeawayDeg', 'trailElbowDeg', 'armsFirstMs', 'crossoverMs', 'releaseDeg', 'headDrift'])
+  for (const k of ['takeawayDeg', 'trailElbowDeg', 'armsFirstMs', 'crossoverMs', 'finishHigh', 'headDrift'])
     assert.ok(Math.abs(a[k] - b[k]) < 1e-6, `${k}: ${a[k]} vs ${b[k]}`);
 });
 
