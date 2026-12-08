@@ -53,6 +53,8 @@ export function makeSwing(o = {}) {
     const bk = o.bendEarly ? 0.1 : 0.06;
     const tE = { x: mE.x + nx * bk * bend, y: mE.y + ny * bk * bend };
     const lE = { x: (lS.x + lW.x) / 2, y: (lS.y + lW.y) / 2 };
+    // Release: after the crossover the lead arm folds and the trail forearm rolls over it, so the elbows swap sides.
+    if (t > tCross) lE.x -= 0.16 * Math.min(1, (t - tCross) / 0.06);
     const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.9 }));
     const put = (i, p) => { lm[i] = { x: p.x, y: p.y, visibility: 0.95 }; };
     put(0, nose); put(11, lS); put(12, tS); put(13, lE); put(14, tE); put(15, lW); put(16, tW);

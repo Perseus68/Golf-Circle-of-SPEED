@@ -73,7 +73,7 @@ export const PLAYBOOK = {
     drill: 'Throw the trail hand: half swings where the trail arm straightens hard through the ball, like a two-handed throw past the target. 10 swings, then 10 soft 7-irons.',
     feel: 'The trail elbow straightens and fires the trail hand through the ball.',
   },
-  releaseDeg: {
+  finishHigh: {
     fault: 'After passing, the trail hand goes flat around the body (hook risk) instead of up over the lead shoulder.',
     drill: 'Finish high: soft 7-irons where the hands go from low at impact up over the lead shoulder and hold a high finish, then build to full speed. 10 balls.',
     feel: 'Low to high: the trail hand climbs up over the lead shoulder after the ball.',
