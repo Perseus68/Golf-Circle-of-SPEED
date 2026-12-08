@@ -316,6 +316,14 @@ export function setupCheck(frames, hand = 'R', view = 'front') {
   return notes;
 }
 
+/** Which camera view the clip looks like, from shoulder width at address: wide = face-on, narrow = behind. view is null when unclear. */
+export function detectView(frames, hand = 'R') {
+  const ps = frames.filter((f) => f.lm).map((f) => canon(f.lm, hand));
+  if (ps.length < 3) return { view: null, w: null };
+  const w = median(ps.slice(0, Math.max(3, Math.round(ps.length / 10))).map((p) => Math.abs(p.lS.x - p.tS.x) / (p.torso || 1)));
+  return { view: w >= 0.6 ? 'front' : w <= 0.4 ? 'behind' : null, w };
+}
+
 /** Full analysis of one continuous run of frames. */
 export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'front' } = {}) {
   const s = series(frames, hand);

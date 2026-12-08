@@ -151,3 +151,11 @@ test('clubhead: speed peaks near impact and coverage is counted', async () => {
   const none = clubMetrics(rows.map((f) => ({ ...f, club: null })), sw.idx, { S: r.s.S });
   assert.equal(none.ok, false);
 });
+
+test('camera view is detected from the clip', async () => {
+  const { detectView } = await import('../swing.js');
+  const f = detectView(makeSwing({}).frames), b = detectView(makeBehindSwing({}).frames);
+  assert.equal(f.view, 'front', String(f.w));
+  assert.equal(b.view, 'behind', String(b.w));
+  assert.equal(detectView(makeSwing({ hand: 'L' }).frames, 'L').view, 'front');
+});
