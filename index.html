@@ -264,7 +264,7 @@ function pickPose(all, prev) {
 let clip = null, cur = null, keyframes = null;
 const drawState = { raf: 0 };
 
-async function analyze(file, slowOverride) {
+async function analyze(file, slowOverride, opts = {}) {
   cancelAnimationFrame(drawState.raf); keyframes = null; cur = null;
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#prog').classList.remove('hide');
   ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((s) => $(s).classList.add('hide'));
@@ -281,9 +281,11 @@ async function analyze(file, slowOverride) {
   sizeOverlay();
   const lm = await getPose();
   status('Checking the frame rate…');
-  const fileFps = await detectFps(); vid.playbackRate = 1;
-  const slow = slowOverride || +settings.slow || 1, hand = settings.hand || 'R', view = settings.view || 'front';
-  const cap = +settings.detail || 120, fpsA = Math.min(fileFps, cap);
+  // a tab recording has no reliable seek index, so it is tracked by playing it through instead
+  const playThrough = !!opts.playThrough;
+  const fileFps = playThrough ? 60 : await detectFps(); vid.playbackRate = 1;
+  let slow = slowOverride || +settings.slow || 1, hand = settings.hand || 'R', view = settings.view || 'front';
+  const cap = +settings.detail || 120; let fpsA = Math.min(fileFps, cap);
   const dur = Math.min(vid.duration || 0, 180);
   let prev = null;
   const sampleAt = async (vt) => {
@@ -294,7 +296,7 @@ async function analyze(file, slowOverride) {
 
   // Long clips: a quick pass finds the swings, then only those parts are tracked frame by frame.
   let windows = [[0, dur]];
-  if (dur / slow > 8) {
+  if (!playThrough && dur / slow > 8) {
     const step = .1 * slow, n = Math.floor(dur / step), pts = [];
     for (let i = 0; i <= n; i++) {
       const vt = i * step, p = await sampleAt(vt);
@@ -310,7 +312,28 @@ async function analyze(file, slowOverride) {
   const total = windows.reduce((s, [a, b]) => s + Math.floor((b - a) * fpsA), 0);
   if (total > 6000) { windows = windows.slice(0, Math.max(1, Math.floor(windows.length * 6000 / total))) }
   const runs = []; let done = 0;
-  for (const [a, b] of windows) {
+  if (playThrough) {
+    const frames = []; prev = null; poseTs += 1000;
+    await new Promise((resolve) => {
+      let ended = false; const end = () => { if (ended) return; ended = true; clearTimeout(guard); resolve() };
+      const guard = setTimeout(end, Math.max(10, dur) * 4000 + 15000);
+      vid.onended = end;
+      const cb = (now, md) => {
+        poseTs += 50; const r = lm.detectForVideo(vid, poseTs); const p = pickPose(r.landmarks, prev); if (p) prev = p;
+        const k = p ? p.map((q) => ({ x: q.x, y: q.y, visibility: q.visibility ?? 1 })) : null;
+        frames.push({ t: md.mediaTime / slow, vt: md.mediaTime, lm: k });
+        if (frames.length % 10 === 0) { $('#prog i').style.width = Math.min(95, md.mediaTime / Math.max(dur, .1) * 100) + '%'; status(`Tracking the recording: ${Math.round(md.mediaTime)} of ${Math.round(dur)} s…`); drawFrame(k) }
+        if (!ended) vid.requestVideoFrameCallback(cb);
+      };
+      vid.requestVideoFrameCallback(cb); vid.playbackRate = .25; vid.play().catch(end);
+    });
+    vid.pause();
+    frames.sort((x, y) => x.vt - y.vt);
+    runs.push({ frames, rows: frames.filter((f) => f.lm) });
+    const span = frames.length > 1 ? frames[frames.length - 1].vt - frames[0].vt : 0;
+    if (span > 0) fpsA = (frames.length - 1) / span;
+  }
+  for (const [a, b] of playThrough ? [] : windows) {
     const frames = []; prev = null; poseTs += 1000;
     for (let vt = a; vt <= b; vt += 1 / fpsA) {
       const p = await sampleAt(vt + .5 / fileFps);
@@ -320,9 +343,16 @@ async function analyze(file, slowOverride) {
     const res = analyzeRun(frames, { hand, view });
     runs.push({ frames, rows: frames.filter((f) => f.lm), ...res });
   }
+  let speedNote = '';
+  const analyseAll = (sl) => runs.forEach((run) => { run.frames.forEach((f) => { f.t = f.vt / sl }); Object.assign(run, analyzeRun(run.frames, { hand, view })); run.rows = run.frames.filter((f) => f.lm) });
+  analyseAll(slow);
+  if (!runs.some((r) => r.swings.length)) { // maybe the video is slowed down and the speed setting is wrong
+    for (const sl of [2, 4, 8].filter((x) => x !== slow)) { analyseAll(sl); if (runs.some((r) => r.swings.length)) { speedNote = `No swing was found at the Video speed you chose, but one fits a video slowed ${sl}×. Set Video speed to match so the tempo numbers are right.`; slow = sl; break } }
+    if (!speedNote) analyseAll(slow);
+  }
   $('#prog').classList.add('hide');
   const swings = runs.flatMap((run) => run.swings.map((sw) => ({ ...sw, run })));
-  clip = { runs, swings, slow, hand, view, fileFps, fpsA, notes: setupCheck(runs.flatMap((r) => r.frames), hand, view), all: runs.flatMap((r) => r.frames).sort((x, y) => x.vt - y.vt) };
+  clip = { runs, swings, slow, hand, view, fileFps, fpsA, notes: [...(speedNote ? [speedNote] : []), ...setupCheck(runs.flatMap((r) => r.frames), hand, view)], all: runs.flatMap((r) => r.frames).sort((x, y) => x.vt - y.vt) };
   $('#review').classList.remove('hide');
   if (clip.notes.length) { $('#setupNotes').innerHTML = clip.notes.map((n) => `<div class="warn">${esc(n)}</div>`).join(''); $('#setupNotes').classList.remove('hide') }
   if (!swings.length) { status('No full swing found. Make sure the whole body and club are in frame, and set "Video speed" if this is a slowed-down slow-motion video.'); return }
@@ -461,7 +491,7 @@ async function analyzeTab() {
   stream.getTracks().forEach((x) => x.stop()); vid.pause(); vid.srcObject = null;
   const blob = new Blob(chunks, { type: type || 'video/webm' });
   if (!blob.size) { status('Nothing was recorded. Try sharing the tab again.'); $('#drop').classList.remove('hide'); return }
-  await analyze(new File([blob], 'shared-tab.webm', { type: blob.type }));
+  await analyze(new File([blob], 'shared-tab.webm', { type: blob.type }), undefined, { playThrough: true });
 }
 $('#tabBtn').addEventListener('click', () => analyzeTab().catch((err) => { console.error(err); status(err.message); $('#tabStop').classList.add('hide') }));
 $('#tabStop').addEventListener('click', () => tabStop && tabStop());
@@ -597,7 +627,7 @@ kpis(null);
 coachUi();
 (async () => { try { const s = typeof claude !== 'undefined' && await claude.use('sample'); if (s) sampleFn = s; else useProxy() } catch (e) { useProxy() } coachUi() })();
 // Test hook: show results for landmark frames without a video (used by the browser smoke test).
-window.__cos = { PROFILE, demo(frames, hand = 'R', view = 'front') {
+window.__cos = { analyze, PROFILE, demo(frames, hand = 'R', view = 'front') {
   const rows = frames.map((f) => ({ ...f, vt: f.t })); const res = analyzeRun(rows, { hand, view });
   const run = { frames: rows, rows: rows.filter((f) => f.lm), ...res };
   clip = { runs: [run], swings: res.swings.map((sw) => ({ ...sw, run })), slow: 1, hand, view, fileFps: 120, fpsA: 120, notes: setupCheck(rows, hand, view), all: rows };
