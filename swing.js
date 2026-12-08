@@ -307,9 +307,9 @@ export function setupCheck(frames, hand = 'R', view = 'front') {
   const notes = [];
   if (!ps.length) return ['No golfer was found in the video.'];
   const feet = ps.filter(({ lm }) => (lm[27].visibility ?? 1) > 0.5 && (lm[28].visibility ?? 1) > 0.5 && lm[27].y < 0.99 && lm[28].y < 0.99).length / ps.length;
-  if (feet < 0.7) notes.push('Feet are often out of frame. Step the camera back so the whole body and club fit.');
+  if (feet < 0.4) notes.push('Feet are out of frame in many frames. A little more room below the golfer helps, but the swing is still analysed.');
   const h = median(ps.map(({ p }) => (p.lA.y + p.tA.y) / 2 - p.nose.y));
-  if (h < 0.4) notes.push('The golfer is small in the frame. Move the camera closer (golfer about two thirds of the frame height).');
+  if (h < 0.25) notes.push('The golfer is small in the frame, which can make tracking less steady. A closer camera helps, but the swing is still analysed.');
   const w = median(ps.slice(0, Math.max(3, Math.round(ps.length / 10))).map(({ p }) => Math.abs(p.lS.x - p.tS.x) / (p.torso || 1)));
   if (view === 'front' && w < 0.45) notes.push('The shoulders look narrow at address, so the camera may be behind or angled. Face-on means square to the golfer, level with the hands. For a camera behind the golfer, choose the Behind view.');
   if (view === 'behind' && w > 0.6) notes.push('The shoulders look wide at address, so the camera may be in front of the golfer. Behind means the camera looks past your hands toward the target. For a camera facing you, choose the Front view.');
