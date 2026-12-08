@@ -322,3 +322,39 @@ export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'fron
   if (!s) return { s: null, swings: [] };
   return { s, swings: findSwings(s, profile).map((sw) => measure(s, sw, profile, view)) };
 }
+
+/**
+ * Clubhead measurements from clubhead points found in the video (rows[i].club, image coords 0..1, or null).
+ * rows are the frames with a body pose, in the same order as series(). Returns null when too few points were found.
+ */
+export function clubMetrics(rows, sw, { hand = 'R', view = 'front', S = 0.25 } = {}) {
+  const flip = hand === 'L', n = rows.length;
+  const pts = rows.map((r) => r.club ? { x: flip ? 1 - r.club.x : r.club.x, y: r.club.y } : null);
+  // fill short gaps
+  for (let i = 0; i < n; i++) {
+    if (pts[i]) continue;
+    let a = i - 1; while (a >= 0 && !pts[a]) a--;
+    let b = i + 1; while (b < n && !pts[b]) b++;
+    if (a >= 0 && b < n && b - a <= 6) { const f = (i - a) / (b - a); pts[i] = { x: pts[a].x + (pts[b].x - pts[a].x) * f, y: pts[a].y + (pts[b].y - pts[a].y) * f, filled: true } }
+  }
+  const { addr, top, impact, fin } = sw;
+  let have = 0; for (let i = addr; i <= fin; i++) if (pts[i]) have++;
+  const coverage = have / Math.max(1, fin - addr + 1);
+  let down = 0; for (let i = top; i <= impact; i++) if (pts[i]) down++;
+  if (down < Math.max(3, (impact - top) * 0.5)) return { coverage, pts, ok: false };
+  const t = rows.map((r) => r.t);
+  const speed = pts.map((p, i) => {
+    const a = i - 1, b = i + 1;
+    if (a < 0 || b >= n || !pts[a] || !pts[b] || !p) return null;
+    return Math.hypot(pts[b].x - pts[a].x, pts[b].y - pts[a].y) / (t[b] - t[a]) / S;
+  });
+  let maxI = -1;
+  for (let i = top; i < n && t[i] <= t[impact] + 0.12; i++) if (speed[i] != null && (maxI < 0 || speed[i] > speed[maxI])) maxI = i;
+  const out = { ok: true, coverage, pts, maxI, maxSpeed: maxI >= 0 ? speed[maxI] : null, maxMs: maxI >= 0 ? (t[maxI] - t[impact]) * 1000 : null, pathDeg: null };
+  if (view === 'behind') { // direction the clubhead travels in the last 60 ms before impact, from straight down toward the ball
+    let a = impact; while (a > top && t[impact] - t[a - 1] <= 0.06) a--;
+    const p0 = pts[a], p1 = pts[impact];
+    if (p0 && p1 && a < impact && Math.hypot(p1.x - p0.x, p1.y - p0.y) > 0.1 * S) out.pathDeg = Math.atan2(p1.x - p0.x, p1.y - p0.y) * 180 / Math.PI;
+  }
+  return out;
+}

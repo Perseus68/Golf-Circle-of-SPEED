@@ -135,3 +135,19 @@ test('slice check: clean swings show no causes, faults show the right ones', asy
   assert.deepEqual(names(behind({}).swings[0]), []);
   assert.ok(names(behind({ inside: -0.06 }).swings[0]).some((n) => /over the top/.test(n)));
 });
+
+test('clubhead: speed peaks near impact and coverage is counted', async () => {
+  const { clubMetrics } = await import('../swing.js');
+  const { frames } = makeSwing({});
+  // put a clubhead one and a half torso lengths out from the shoulders through the hands
+  for (const f of frames) {
+    const l = f.lm, hx = (l[15].x + l[16].x) / 2, hy = (l[15].y + l[16].y) / 2, sx = (l[11].x + l[12].x) / 2, sy = (l[11].y + l[12].y) / 2;
+    const dx = hx - sx, dy = hy - sy, n = Math.hypot(dx, dy) || 1; f.club = { x: hx + dx / n * 0.3, y: hy + dy / n * 0.3 };
+  }
+  const r = analyzeRun(frames, { hand: 'R' }), sw = r.swings[0], rows = frames.filter((f) => f.lm);
+  const c = clubMetrics(rows, sw.idx, { hand: 'R', view: 'front', S: r.s.S });
+  assert.ok(c.ok && c.coverage > 0.95);
+  assert.ok(Math.abs(c.maxMs) < 150, String(c.maxMs));
+  const none = clubMetrics(rows.map((f) => ({ ...f, club: null })), sw.idx, { S: r.s.S });
+  assert.equal(none.ok, false);
+});
