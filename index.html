@@ -96,8 +96,8 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
       </div>
       <div class="drop" id="drop">
         <b>Record or pick a swing video</b>
-        <div class="bar" style="justify-content:center"><label class="btn" style="color:var(--ink);position:relative">Record video<input id="rec" type="file" accept="video/*" capture="environment" class="vh"></label><label class="btn" style="color:var(--ink);position:relative">Choose a video<input id="file" type="file" accept="video/*" class="vh"></label></div>
-        <div id="liveBox" class="hide" style="display:grid;gap:6px;place-items:center"><div class="bar" style="justify-content:center"><button id="liveBtn" type="button">Record in browser (auto-stop)</button><label class="chk">Stop after<select id="liveN" style="width:auto"><option value="1">1 swing</option><option value="3">3 swings</option><option value="5">5 swings</option></select></label></div><span class="note">Films with this device's camera and stops by itself after your last swing, so nobody has to walk back to the phone. Browsers film at 30 to 60 fps, so "Record video" (the camera app's 240 fps slow motion) still gives better timing and clubhead tracking.</span></div>
+        <div class="bar" style="justify-content:center"><label class="btn hide" id="recWrap" style="color:var(--ink);position:relative">Record slow-mo (camera app)<input id="rec" type="file" accept="video/*" capture="environment" class="vh"></label><label class="btn" style="color:var(--ink);position:relative">Choose a video<input id="file" type="file" accept="video/*" class="vh"></label></div>
+        <div id="liveBox" class="hide" style="display:grid;gap:6px;place-items:center"><div class="bar" style="justify-content:center"><button id="liveBtn" type="button">Record with auto-stop</button><label class="chk">Stop after<select id="liveN" style="width:auto"><option value="1">1 swing</option><option value="3">3 swings</option><option value="5">5 swings</option></select></label></div><span class="note">Films with this device's camera and stops by itself after your last swing, so nobody has to walk back to the phone. Films at 30 to 60 fps, so "Record slow-mo" (240 fps) gives better timing and clubhead tracking.</span></div>
         <span class="note" id="dropTip"></span>
         <div id="tabBox" class="hide" style="display:grid;gap:6px;place-items:center"><div class="bar" style="justify-content:center"><button id="tabBtn" type="button">Analyse a browser tab</button></div><span class="note">On a computer (Chrome or Edge): play a swing video in another tab, for example on YouTube, share that tab, and press Stop when the swing is done. Slowing the video to ¼ speed gives better timing; set Video speed above to match.</span></div>
         <span class="note hide" id="tabNote">To analyse a swing playing in another browser tab (YouTube and similar), open this app from its own web address in Chrome or Edge on a computer. Inside Claude, browsers do not allow screen sharing.</span>
@@ -644,7 +644,10 @@ async function analyzeTab() {
 }
 /* ---------- record in the browser and stop by itself after the last swing ---------- */
 const canLive = !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
-if (canLive) $('#liveBox').classList.remove('hide');
+// Each device shows only what works on it: phones record, computers analyse files and browser tabs.
+const isPhone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+if (isPhone) $('#recWrap').classList.remove('hide');
+if (canLive && isPhone) $('#liveBox').classList.remove('hide');
 async function analyzeLive() {
   const want = +$('#liveN').value || 1;
   let stream;
