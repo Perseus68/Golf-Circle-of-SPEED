@@ -20,6 +20,8 @@ export const PROFILE = {
   trailElbowDeg: { good: 155, ok: 140, better: 'high' }, // straightest the trail arm stays until hip height
   armsFirstMs:   { good: 0,   ok: -40, better: 'high' }, // arms start down before the body unwinds (ms)
   crossoverMs:   { good: [-20, 150], ok: [-60, 250], better: 'range' }, // trail hand passes lead hand (knuckles; elbows as backup), vs impact (ms). Estimate: tune on real swings
+  circleWidth:   { good: 2.0, ok: 1.5, better: 'high' }, // face-on width of the hand circle, top to finish, torso lengths. Estimate: tune on real swings
+  circleRound:   { good: 0.12, ok: 0.2, better: 'low' }, // how far the hand path strays from a true circle, top to just after impact (share of its radius). Estimate
   finishHigh:    { good: 0.2, ok: 0,   better: 'high' }, // hands at the finish, torso lengths above the lead shoulder
   headDrift:     { good: 0.15, ok: 0.25, better: 'low' }, // torso lengths
   hipSway:       { good: 0.20, ok: 0.35, better: 'low' }, // torso lengths
@@ -47,13 +49,17 @@ export const METRICS_FRONT = [
   { key: 'armsFirstMs',   name: 'Arms start the downswing', unit: ' ms',
     cue: 'Arms start down first; shoulders and hips follow on their own.' },
   { key: 'crossoverMs',   name: 'Trail hand overtakes lead hand', unit: ' ms',
-    cue: 'The trail arm rotates over the lead arm just after impact (read from the elbows; an estimate).' },
+    cue: 'The trail arm rotates over the lead arm just after impact (read from the hand points; an estimate).' },
   { key: 'trailArmImpactDeg', name: 'Trail arm fires through impact', unit: '°',
     cue: 'The trail arm extends hard through the ball, pushing the trail hand past the lead hand.' },
   { key: 'finishHigh',    name: 'Hands swing up over the lead shoulder', unit: ' torso lengths',
     cue: 'After impact the hands reach a high point over the lead shoulder before folding; the final finish can be lower.' },
   { key: 'headDrift',     name: 'Head stays steady', unit: ' torso lengths',
     cue: 'The body stabilises: head stays in place while the arms swing.' },
+  { key: 'circleWidth', name: 'Wide hand circle', unit: ' torso lengths', coach: false,
+    cue: 'Face-on, how wide the hands travel from the top to the finish (an estimate, scored only).' },
+  { key: 'circleRound', name: 'Round hand circle', unit: '', coach: false,
+    cue: 'Face-on, how close the hand path from the top through impact is to a true circle (an estimate, scored only).' },
   { key: 'hipSway',       name: 'Hips stay centred', unit: ' torso lengths',
     cue: 'Hips turn in place rather than sliding toward or away from the target.' },
 ];
@@ -152,6 +158,21 @@ export function series(frames, hand = 'R') {
 }
 
 const idxAt = (s, t) => { let i = 0; while (i < s.n - 1 && s.t[i] < t) i++; return i; };
+function fitCircle(s, a, b) { // Kasa least-squares circle through the hand points a..b
+  const n = b - a + 1; if (n < 6) return null;
+  let mx = 0, my = 0; for (let i = a; i <= b; i++) { mx += s.hx[i]; my += s.hy[i]; } mx /= n; my /= n;
+  let Suu = 0, Svv = 0, Suv = 0, Suuu = 0, Svvv = 0, Suvv = 0, Svuu = 0;
+  for (let i = a; i <= b; i++) {
+    const u = s.hx[i] - mx, v = s.hy[i] - my;
+    Suu += u * u; Svv += v * v; Suv += u * v; Suuu += u * u * u; Svvv += v * v * v; Suvv += u * v * v; Svuu += v * u * u;
+  }
+  const det = Suu * Svv - Suv * Suv; if (Math.abs(det) < 1e-12) return null;
+  const c1 = (Suuu + Suvv) / 2, c2 = (Svvv + Svuu) / 2;
+  const uc = (c1 * Svv - c2 * Suv) / det, vc = (c2 * Suu - c1 * Suv) / det;
+  const r = Math.sqrt(uc * uc + vc * vc + (Suu + Svv) / n);
+  let e = 0; for (let i = a; i <= b; i++) { const d = Math.hypot(s.hx[i] - mx - uc, s.hy[i] - my - vc) - r; e += d * d; }
+  return { r, rms: Math.sqrt(e / n) };
+}
 function argBy(s, a, b, fn, better) { // index in [a,b] where fn(i) is lowest ('min') or highest ('max')
   let best = -1, bv = better === 'min' ? Infinity : -Infinity;
   for (let i = Math.max(0, a); i <= Math.min(s.n - 1, b); i++) {
@@ -267,6 +288,14 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   for (let i = impact; i < s.n && T(i) - T(impact) <= 1.2; i++) best = Math.max(best, (s.lSy[i] - s.hy[i]) / s.S);
   m.finishHigh = Number.isFinite(best) ? best : null;
 
+  // Hand circle (face-on): width from top to finish, and roundness from top to just after impact (least-squares circle fit).
+  let xmin = Infinity, xmax = -Infinity;
+  for (let i = top; i <= fin; i++) { xmin = Math.min(xmin, s.hx[i]); xmax = Math.max(xmax, s.hx[i]); }
+  m.circleWidth = Number.isFinite(xmax - xmin) ? (xmax - xmin) / s.S : null;
+  const fit = fitCircle(s, top, Math.min(fin, idxAt(s, T(impact) + 0.3)));
+  m.circleRound = fit ? fit.rms / fit.r : null;
+  m.circleRadius = fit ? fit.r / s.S : null;
+
   // 6-7. Stability from address to impact.
   let head = 0, hip = 0;
   for (let i = addr; i <= impact; i++) {
@@ -286,7 +315,7 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   const list = metricsFor(view);
   const grades = {};
   for (const { key } of list) grades[key] = grade(key, m[key], profile);
-  const order = list.map((x) => x.key);
+  const order = list.filter((x) => x.coach !== false).map((x) => x.key);
   const priority = order.find((k) => grades[k] === 'work') || order.find((k) => grades[k] === 'ok') || null;
   const warnings = [];
   if (!sw.addressFound) warnings.push('No still address position found before this swing; takeaway numbers are less reliable.');
