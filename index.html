@@ -90,6 +90,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
         <label>Camera<select id="view"><option value="front">Front (face-on)</option><option value="behind">Behind (down-the-line)</option></select></label>
         <label>Golfer<select id="hand"><option value="R">Right-handed</option><option value="L">Left-handed</option></select></label>
         <label>Video speed (file or tab)<select id="slow"><option value="1">Normal speed</option><option value="2">½ speed (slowed 2×)</option><option value="4">¼ speed (slowed 4×)</option><option value="8">⅛ speed (slowed 8×)</option></select></label>
+        <label class="chk" style="grid-column:1/-1;display:flex;gap:8px;align-items:center"><input type="checkbox" id="cropAsk" style="width:auto;flex:none"> Let me draw a box around the golfer before analysing (makes a small golfer bigger for the tracker)</label>
         <label>Tracking<select id="detail"><option value="60">Quick</option><option value="120" selected>Normal</option><option value="999">Every frame (slowest)</option></select></label>
         <label style="grid-column:span 2;min-width:0">Your height<span style="display:flex;gap:6px"><input id="height" type="number" inputmode="decimal" placeholder="optional" style="flex:1 1 7em;min-width:6em"><select id="hunit" style="flex:0 0 auto;width:auto"><option value="cm">cm</option><option value="in">inches</option></select></span></label>
       </div>
@@ -101,6 +102,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
         <div id="tabBox" class="hide" style="display:grid;gap:6px;place-items:center"><div class="bar" style="justify-content:center"><button id="tabBtn" type="button">Analyse a browser tab</button></div><span class="note">On a computer (Chrome or Edge): play a swing video in another tab, for example on YouTube, share that tab, and press Stop when the swing is done. Slowing the video to ¼ speed gives better timing; set Video speed above to match.</span></div>
         <span class="note hide" id="tabNote">To analyse a swing playing in another browser tab (YouTube and similar), open this app from its own web address in Chrome or Edge on a computer. Inside Claude, browsers do not allow screen sharing.</span>
       </div>
+      <div class="bar hide" id="cropBar" style="justify-content:center"><button id="cropUse" class="pri" type="button">Use this box</button><button id="cropAll" type="button">Whole frame</button></div>
       <div class="stage hide" id="stage"><video id="vid" playsinline muted></video><canvas id="ov"></canvas></div>
       <div class="prog hide" id="prog"><i></i></div>
       <button id="tabStop" class="pri hide" type="button">Stop and analyse</button>
@@ -198,6 +200,7 @@ let hist = load(HKEY, []);
 const showHeight = () => { const cm = +settings.height, inch = settings.hunit === 'in'; $('#hunit').value = inch ? 'in' : 'cm'; $('#height').value = cm ? (inch ? Math.round(cm / 2.54 * 10) / 10 : Math.round(cm)) : ''; $('#height').min = inch ? 47 : 120; $('#height').max = inch ? 91 : 230 };
 const saveSettings = () => localStorage.setItem(SKEY, JSON.stringify(settings));
 showHeight();
+$('#cropAsk').checked = !!settings.cropAsk; $('#cropAsk').addEventListener('change', (e) => { settings.cropAsk = e.target.checked; saveSettings() });
 $('#height').addEventListener('change', (e) => { const v = parseFloat(e.target.value); settings.height = v ? String(Math.round(settings.hunit === 'in' ? v * 2.54 : v)) : ''; saveSettings(); showHeight() });
 $('#hunit').addEventListener('change', (e) => { settings.hunit = e.target.value; saveSettings(); showHeight() });
 for (const k of ['view', 'hand', 'slow', 'detail', 'coach', 'olUrl', 'olModel']) { $('#' + k).value = settings[k] ?? ''; $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.value; localStorage.setItem(SKEY, JSON.stringify(settings)); if (k === 'view') tip(); if (k === 'coach' || k === 'olUrl') coachUi() }) }
@@ -216,6 +219,38 @@ $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button
 
 /* ---------- pose model (same MediaPipe bundle as Court Load) ---------- */
 const vid = $('#vid'), ov = $('#ov'), octx = ov.getContext('2d');
+/* Optional crop: the tracker sees only the box around the golfer, scaled up. Landmarks are mapped back to the whole frame. */
+let crop = null; const pcv = document.createElement('canvas'), pctx = pcv.getContext('2d');
+function poseSrc() {
+  if (!crop) return vid;
+  const vw = vid.videoWidth, vh = vid.videoHeight, sw = crop.w * vw, sh = crop.h * vh, k = Math.min(3, 960 / Math.max(sw, sh));
+  const W = Math.round(sw * k), H = Math.round(sh * k); if (pcv.width !== W || pcv.height !== H) { pcv.width = W; pcv.height = H }
+  pctx.drawImage(vid, crop.x * vw, crop.y * vh, sw, sh, 0, 0, W, H); return pcv;
+}
+function detectAll(lm) {
+  poseTs += 50; const r = lm.detectForVideo(poseSrc(), poseTs);
+  return (r.landmarks || []).map((L) => L.map((k) => crop ? { x: crop.x + k.x * crop.w, y: crop.y + k.y * crop.h, visibility: k.visibility } : k));
+}
+function pickCrop() {
+  return new Promise((done) => {
+    let a = null, b = null, drag = false;
+    const N = (e) => { const r = ov.getBoundingClientRect(), d = devicePixelRatio, { w, hh, ox, oy } = box(); return { x: Math.min(1, Math.max(0, ((e.clientX - r.left) * d - ox) / w)), y: Math.min(1, Math.max(0, ((e.clientY - r.top) * d - oy) / hh)) } };
+    const draw = () => { octx.clearRect(0, 0, ov.width, ov.height); if (!a || !b) return; const { w, hh, ox, oy } = box(), x = ox + Math.min(a.x, b.x) * w, y = oy + Math.min(a.y, b.y) * hh, W = Math.abs(b.x - a.x) * w, H = Math.abs(b.y - a.y) * hh; octx.fillStyle = 'rgba(0,0,0,.5)'; octx.fillRect(0, 0, ov.width, ov.height); octx.clearRect(x, y, W, H); octx.strokeStyle = '#f2b705'; octx.lineWidth = 3 * devicePixelRatio; octx.strokeRect(x, y, W, H) };
+    const down = (e) => { a = b = N(e); drag = true; ov.setPointerCapture(e.pointerId); draw() };
+    const move = (e) => { if (drag) { b = N(e); draw() } };
+    const up = () => { drag = false };
+    ov.style.touchAction = 'none'; ov.style.cursor = 'crosshair';
+    ov.addEventListener('pointerdown', down); ov.addEventListener('pointermove', move); ov.addEventListener('pointerup', up);
+    $('#cropBar').classList.remove('hide');
+    const end = (use) => {
+      ov.removeEventListener('pointerdown', down); ov.removeEventListener('pointermove', move); ov.removeEventListener('pointerup', up);
+      ov.style.cursor = ''; ov.style.touchAction = ''; $('#cropBar').classList.add('hide'); octx.clearRect(0, 0, ov.width, ov.height);
+      const ok = use && a && b && Math.abs(b.x - a.x) > .05 && Math.abs(b.y - a.y) > .05;
+      done(ok ? { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) } : null);
+    };
+    $('#cropUse').onclick = () => end(true); $('#cropAll').onclick = () => end(false);
+  });
+}
 const FULL_MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
 let visionMod = null, visionFs = null, poseLm = null, poseTs = 0; // poseTs only ever goes up: the model is reused between clips
 async function getPose() {
@@ -257,13 +292,14 @@ const CW = 320, cc = document.createElement('canvas'), cctx = cc.getContext('2d'
 const club = { g2: null, g1: null, p1: null, f1: null, last: null };
 function clubReset() { club.g2 = club.g1 = club.p1 = club.f1 = club.last = null }
 function clubStep(p, frame) { // p: pose of this frame, frame: its record. Sets .club on the previous frame.
-  const ch = Math.max(1, Math.round(CW * (vid.videoHeight || 9) / (vid.videoWidth || 16)));
+  const ch = Math.max(1, Math.round(CW * (vid.videoHeight || 9) * (crop ? crop.h : 1) / ((vid.videoWidth || 16) * (crop ? crop.w : 1))));
+  if (p && crop) p = p.map((k) => ({ x: (k.x - crop.x) / crop.w, y: (k.y - crop.y) / crop.h, visibility: k.visibility }));
   if (cc.width !== CW || cc.height !== ch) { cc.width = CW; cc.height = ch }
-  cctx.drawImage(vid, 0, 0, CW, ch);
+  if (crop) { const vw = vid.videoWidth, vh = vid.videoHeight; cctx.drawImage(vid, crop.x * vw, crop.y * vh, crop.w * vw, crop.h * vh, 0, 0, CW, ch) } else cctx.drawImage(vid, 0, 0, CW, ch);
   const d = cctx.getImageData(0, 0, CW, ch).data, g = new Uint8Array(CW * ch);
   for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
   const { g2, g1, p1, f1 } = club;
-  if (g2 && g1 && p1 && f1) f1.club = clubFind(g2, g1, g, p1, CW, ch);
+  if (g2 && g1 && p1 && f1) { const c = clubFind(g2, g1, g, p1, CW, ch); f1.club = c && crop ? { x: crop.x + c.x * crop.w, y: crop.y + c.y * crop.h } : c }
   club.g2 = g1; club.g1 = g; club.p1 = p; club.f1 = frame;
   if (!p) club.last = null;
 }
@@ -322,6 +358,12 @@ async function analyze(file, slowOverride, opts = {}) {
   $('#stage').classList.toggle('tall', vid.videoHeight > vid.videoWidth);
   sizeOverlay();
   const lm = await getPose();
+  crop = null;
+  if ($('#cropAsk').checked) {
+    await seek(Math.min(0.5, (vid.duration || 1) / 4));
+    status('Drag a box around the golfer, with room for the club at the top and the finish, then press "Use this box".');
+    crop = await pickCrop(); await seek(0);
+  }
   status('Checking the frame rate…');
   // a tab recording has no reliable seek index, so it is tracked by playing it through instead
   const playThrough = !!opts.playThrough;
@@ -331,8 +373,8 @@ async function analyze(file, slowOverride, opts = {}) {
   const dur = Math.min(vid.duration || 0, 180);
   let prev = null;
   const sampleAt = async (vt) => {
-    await seek(vt); poseTs += 50;
-    const r = lm.detectForVideo(vid, poseTs); const p = pickPose(r.landmarks, prev); if (p) prev = p;
+    await seek(vt);
+    const p = pickPose(detectAll(lm), prev); if (p) prev = p;
     return p ? p.map((k) => ({ x: k.x, y: k.y, visibility: k.visibility ?? 1 })) : null;
   };
 
@@ -365,7 +407,7 @@ async function analyze(file, slowOverride, opts = {}) {
       const guard = setTimeout(end, Math.max(10, dur) * 4000 + 15000);
       vid.onended = end;
       const cb = (now, md) => {
-        poseTs += 50; const r = lm.detectForVideo(vid, poseTs); const p = pickPose(r.landmarks, prev); if (p) prev = p;
+        const p = pickPose(detectAll(lm), prev); if (p) prev = p;
         const k = p ? p.map((q) => ({ x: q.x, y: q.y, visibility: q.visibility ?? 1 })) : null;
         const f = { t: md.mediaTime / slow, vt: md.mediaTime, lm: k }; frames.push(f); clubStep(k, f);
         if (frames.length % 10 === 0) { $('#prog i').style.width = Math.min(95, md.mediaTime / Math.max(dur, .1) * 100) + '%'; status(`Tracking the recording: ${Math.round(md.mediaTime)} of ${Math.round(dur)} s…`); drawFrame(k) }
