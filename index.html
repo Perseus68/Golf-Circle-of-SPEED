@@ -113,6 +113,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
       <div class="note" id="vstatus" aria-live="polite"></div>
     </div>
     <div class="sec" style="gap:14px">
+      <div id="viewAsk" class="card hide" role="alert"></div>
       <div id="setupNotes" class="sec hide" style="gap:8px"></div>
       <div id="prio" class="prio hide"></div>
       <div id="slice" class="card hide"></div>
@@ -180,7 +181,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 </div></main>
 
 <script type="module">
-import { analyzeRun, setupCheck, metricsFor, PROFILE, targetText, clubMetrics } from './swing.js';
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics } from './swing.js';
 import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
@@ -307,7 +308,7 @@ const drawState = { raf: 0 };
 async function analyze(file, slowOverride, opts = {}) {
   cancelAnimationFrame(drawState.raf); keyframes = null; cur = null;
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#prog').classList.remove('hide');
-  ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((s) => $(s).classList.add('hide'));
+  ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#viewAsk', '#setupNotes', '#swingAI'].forEach((s) => $(s).classList.add('hide'));
   $('#saveSwing').disabled = $('#askSwing').disabled = true;
   status('Opening video…'); $('#prog i').style.width = '0';
   if (vid.src) URL.revokeObjectURL(vid.src);
@@ -350,7 +351,11 @@ async function analyze(file, slowOverride, opts = {}) {
     if (!windows.length) { status('No swings found. Check the camera setup tab and try again.'); $('#prog').classList.add('hide'); return }
   }
   const total = windows.reduce((s, [a, b]) => s + Math.floor((b - a) * fpsA), 0);
-  if (total > 6000) { windows = windows.slice(0, Math.max(1, Math.floor(windows.length * 6000 / total))) }
+  // Many swings in one clip: keep every swing and track each a little more coarsely instead of dropping the later ones
+  if (total > 6000) fpsA = Math.max(Math.min(fpsA, 30), fpsA * 6000 / total);
+  const total2 = windows.reduce((s, [a, b]) => s + Math.floor((b - a) * fpsA), 0);
+  if (total2 > 12000) windows = windows.slice(0, Math.max(1, Math.floor(windows.length * 12000 / total2)));
+  const totalN = windows.reduce((s, [a, b]) => s + Math.floor((b - a) * fpsA), 0);
   const runs = []; let done = 0;
   if (playThrough) {
     const frames = []; prev = null; poseTs += 1000; clubReset();
@@ -378,7 +383,7 @@ async function analyze(file, slowOverride, opts = {}) {
     for (let vt = a; vt <= b; vt += 1 / fpsA) {
       const p = await sampleAt(vt + .5 / fileFps);
       const f = { t: vt / slow, vt, lm: p }; frames.push(f); clubStep(p, f);
-      if (++done % 10 === 0) { $('#prog i').style.width = (30 * (dur / slow > 8) + done / total * (100 - 30 * (dur / slow > 8))) + '%'; status(`Tracking your swing: frame ${done} of ${total}…`); drawFrame(p) }
+      if (++done % 10 === 0) { $('#prog i').style.width = (30 * (dur / slow > 8) + done / totalN * (100 - 30 * (dur / slow > 8))) + '%'; status(`Tracking your swing: frame ${done} of ${totalN}…`); drawFrame(p) }
     }
     const res = analyzeRun(frames, { hand, view });
     runs.push({ frames, rows: frames.filter((f) => f.lm), ...res });
@@ -391,8 +396,27 @@ async function analyze(file, slowOverride, opts = {}) {
     if (!speedNote) analyseAll(slow);
   }
   $('#prog').classList.add('hide');
+  showResults(runs, { slow, hand, view, fileFps, fpsA, speedNote });
+}
+
+const VNAME = { front: 'Front (face-on)', behind: 'Behind (down-the-line)' };
+/* Scorecard for tracked runs. Also used when the person switches the camera view after tracking: no re-tracking needed. */
+function showResults(runs, { slow, hand, view, fileFps, fpsA, speedNote = '' }) {
   const swings = runs.flatMap((run) => run.swings.map((sw) => ({ ...sw, run })));
-  clip = { runs, swings, slow, hand, view, fileFps, fpsA, notes: [...(speedNote ? [speedNote] : []), ...setupCheck(runs.flatMap((r) => r.frames), hand, view)], all: runs.flatMap((r) => r.frames).sort((x, y) => x.vt - y.vt) };
+  const allFrames = runs.flatMap((r) => r.frames), seen = detectView(allFrames, hand);
+  const mismatch = seen.view && seen.view !== view;
+  // when the camera looks like the other view, ask instead of repeating it as a setup note
+  const notes = setupCheck(allFrames, hand, view).filter((n) => !(mismatch && /camera may be/.test(n)));
+  clip = { runs, swings, slow, hand, view, fileFps, fpsA, speedNote, notes: [...(speedNote ? [speedNote] : []), ...notes], all: allFrames.slice().sort((x, y) => x.vt - y.vt) };
+  ['#scoreCard', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
+  const va = $('#viewAsk');
+  if (mismatch) {
+    va.innerHTML = `<div><b>This looks like a ${VNAME[seen.view]} video.</b> Camera is set to ${VNAME[view]}. Which is it?</div><div class="bar" style="margin-top:8px"><button type="button" class="pri" data-v="${seen.view}">${VNAME[seen.view]}</button><button type="button" data-v="${view}">${VNAME[view]}</button></div>`;
+    va.classList.remove('hide');
+  } else if (!seen.view) {
+    va.innerHTML = `<div>The camera angle is unclear (between face-on and behind). Scored as <b>${VNAME[view]}</b>. Switch if that's wrong.</div><div class="bar" style="margin-top:8px"><button type="button" data-v="${view === 'front' ? 'behind' : 'front'}">Score as ${VNAME[view === 'front' ? 'behind' : 'front']}</button></div>`;
+    va.classList.remove('hide');
+  } else va.classList.add('hide');
   $('#review').classList.remove('hide');
   if (clip.notes.length) { $('#setupNotes').innerHTML = clip.notes.map((n) => `<div class="warn">${esc(n)}</div>`).join(''); $('#setupNotes').classList.remove('hide') }
   if (!swings.length) { status('No full swing found. Make sure the whole body and club are in frame, and set "Video speed" if this is a slowed-down slow-motion video.'); return }
@@ -401,6 +425,14 @@ async function analyze(file, slowOverride, opts = {}) {
   status(`Found ${swings.length} swing${swings.length > 1 ? 's' : ''}. Tracked at ${r0(fpsA / slow)} frames per real second.`);
   selectSwing(0);
 }
+$('#viewAsk').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-v]'); if (!b || !clip) return;
+  const v = b.dataset.v; settings.view = v; $('#view').value = v; localStorage.setItem(SKEY, JSON.stringify(settings)); tip();
+  if (v === clip.view) { $('#viewAsk').classList.add('hide'); return }
+  clip.runs.forEach((run) => { Object.assign(run, analyzeRun(run.frames, { hand: clip.hand, view: v })); run.rows = run.frames.filter((f) => f.lm) });
+  showResults(clip.runs, { ...clip, view: v });
+  if (!$('#viewAsk').classList.contains('hide') && clip.view === v) $('#viewAsk').classList.add('hide');
+});
 
 function selectSwing(i) {
   cur = clip.swings[i]; keyframes = null;
@@ -511,7 +543,7 @@ $('#rvSpeed').addEventListener('change', (e) => { vid.playbackRate = +e.target.v
 const stepFrame = (dir) => goTo(Math.max(0, Math.min(vid.duration, vid.currentTime + dir / (clip?.fileFps || 30))));
 $('#rvBack').addEventListener('click', () => stepFrame(-1)); $('#rvFwd').addEventListener('click', () => stepFrame(1));
 new ResizeObserver(() => { sizeOverlay(); if (clip) rvDraw() }).observe(ov);
-$('#newClip').addEventListener('click', () => { vid.pause(); if (vid.src) URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); vid.load(); clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height); ['#setupNotes', '#prio', '#slice', '#scoreCard', '#swingAI'].forEach((x) => $(x).classList.add('hide')); $('#saveSwing').disabled = $('#askSwing').disabled = true; $('#stage').classList.add('hide'); $('#review').classList.add('hide'); $('#swingPick').classList.add('hide'); $('#drop').classList.remove('hide'); status('') });
+$('#newClip').addEventListener('click', () => { vid.pause(); if (vid.src) URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); vid.load(); clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height); ['#setupNotes', '#viewAsk', '#prio', '#slice', '#scoreCard', '#swingAI'].forEach((x) => $(x).classList.add('hide')); $('#saveSwing').disabled = $('#askSwing').disabled = true; $('#stage').classList.add('hide'); $('#review').classList.add('hide'); $('#swingPick').classList.add('hide'); $('#drop').classList.remove('hide'); status('') });
 const onPick = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) analyze(f).catch((err) => { console.error(err); status(err.message); $('#prog').classList.add('hide') }) };
 $('#file').addEventListener('change', onPick); $('#rec').addEventListener('change', onPick);
 $('#drop').addEventListener('dragover', (e) => e.preventDefault());
@@ -529,7 +561,7 @@ async function analyzeTab() {
   const opts = { video: { frameRate: 60 }, audio: false, selfBrowserSurface: 'exclude', preferCurrentTab: false }; if (ctrl) opts.controller = ctrl;
   let stream; try { stream = await navigator.mediaDevices.getDisplayMedia(opts) } catch (e) { status(e?.name === 'NotAllowedError' && inClaude ? 'This page is open inside Claude, which blocks tab sharing. Open https://perseus68.github.io/Golf-Circle-of-SPEED/ in Chrome or Edge instead.' : 'No tab was shared.'); return }
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#tabStop').classList.remove('hide');
-  ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
+  ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#viewAsk', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
   clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height);
   vid.removeAttribute('src'); vid.srcObject = stream; await vid.play().catch(() => { });
   const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
@@ -688,9 +720,8 @@ coachUi();
 window.__cos = { analyze, PROFILE, demo(frames, hand = 'R', view = 'front') {
   const rows = frames.map((f) => ({ ...f, vt: f.t })); const res = analyzeRun(rows, { hand, view });
   const run = { frames: rows, rows: rows.filter((f) => f.lm), ...res };
-  clip = { runs: [run], swings: res.swings.map((sw) => ({ ...sw, run })), slow: 1, hand, view, fileFps: 120, fpsA: 120, notes: setupCheck(rows, hand, view), all: rows };
-  $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#review').classList.remove('hide'); sizeOverlay();
-  if (clip.swings.length) selectSwing(0);
+  $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); sizeOverlay();
+  showResults([run], { slow: 1, hand, view, fileFps: 120, fpsA: 120 });
   return clip.swings.length;
 } };
 </script>
