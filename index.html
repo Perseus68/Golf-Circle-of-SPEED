@@ -91,7 +91,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
         <label>Golfer<select id="hand"><option value="R">Right-handed</option><option value="L">Left-handed</option></select></label>
         <label>Video speed (file or tab)<select id="slow"><option value="1">Normal speed</option><option value="2">½ speed (slowed 2×)</option><option value="4">¼ speed (slowed 4×)</option><option value="8">⅛ speed (slowed 8×)</option></select></label>
         <label>Tracking<select id="detail"><option value="60">Quick</option><option value="120" selected>Normal</option><option value="999">Every frame (slowest)</option></select></label>
-        <label>Your height<span style="display:flex;gap:6px"><input id="height" type="number" inputmode="decimal" placeholder="optional" style="flex:1"><select id="hunit" style="width:auto"><option value="cm">cm</option><option value="in">inches</option></select></span></label>
+        <label style="grid-column:span 2;min-width:0">Your height<span style="display:flex;gap:6px"><input id="height" type="number" inputmode="decimal" placeholder="optional" style="flex:1 1 7em;min-width:6em"><select id="hunit" style="flex:0 0 auto;width:auto"><option value="cm">cm</option><option value="in">inches</option></select></span></label>
       </div>
       <div class="drop" id="drop">
         <b>Record or pick a swing video</b>
@@ -520,13 +520,14 @@ $('#drop').addEventListener('drop', (e) => { e.preventDefault(); const f = e.dat
 /* ---------- analyse a swing playing in another browser tab ---------- */
 // The shared tab is recorded while it plays, then the recording runs through the same frame-by-frame analysis as a file.
 const inClaude = typeof claude !== 'undefined';
-const canTab = !!navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && !inClaude && typeof MediaRecorder !== 'undefined';
+// Same test as Court Load: show it on any computer browser that can share a tab. If sharing is blocked, the click says so.
+const canTab = !!navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && typeof MediaRecorder !== 'undefined';
 if (canTab) $('#tabBox').classList.remove('hide'); else if (inClaude) $('#tabNote').classList.remove('hide');
 let tabStop = null;
 async function analyzeTab() {
   let ctrl = null; try { if (window.CaptureController) { ctrl = new CaptureController(); ctrl.setFocusBehavior?.('no-focus-change') } } catch (e) { ctrl = null }
   const opts = { video: { frameRate: 60 }, audio: false, selfBrowserSurface: 'exclude', preferCurrentTab: false }; if (ctrl) opts.controller = ctrl;
-  let stream; try { stream = await navigator.mediaDevices.getDisplayMedia(opts) } catch (e) { status('No tab was shared.'); return }
+  let stream; try { stream = await navigator.mediaDevices.getDisplayMedia(opts) } catch (e) { status(e?.name === 'NotAllowedError' && inClaude ? 'This page is open inside Claude, which blocks tab sharing. Open https://perseus68.github.io/Golf-Circle-of-SPEED/ in Chrome or Edge instead.' : 'No tab was shared.'); return }
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#tabStop').classList.remove('hide');
   ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
   clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height);
