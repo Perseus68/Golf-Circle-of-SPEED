@@ -384,7 +384,21 @@ export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'fron
  */
 export function clubMetrics(rows, sw, { hand = 'R', view = 'front', S = 0.25 } = {}) {
   const flip = hand === 'L', n = rows.length;
-  const pts = rows.map((r) => r.club ? { x: flip ? 1 - r.club.x : r.club.x, y: r.club.y } : null);
+  // Keep only points that sit about one club length from the (cleaned) hands, and the same length every frame:
+  // a real clubhead does, while moving grass, trees or a shaking camera do not.
+  const reach = rows.map((r) => {
+    if (!r.club || !r.lm) return null;
+    const l = r.lm, hx = (l[15].x + l[16].x) / 2, hy = (l[15].y + l[16].y) / 2;
+    const T = Math.hypot((l[11].x + l[12].x - l[23].x - l[24].x) / 2, (l[11].y + l[12].y - l[23].y - l[24].y) / 2) || 0.2;
+    return Math.hypot(r.club.x - hx, r.club.y - hy) / T;
+  });
+  const rs = reach.filter((v) => v != null && v >= 0.8 && v <= 3.5).sort((a, b) => a - b), med = rs.length ? rs[rs.length >> 1] : null;
+  const pts = rows.map((r, i) => r.club && med != null && reach[i] >= 0.8 && reach[i] <= 3.5 && Math.abs(reach[i] - med) <= 0.3 * med ? { x: flip ? 1 - r.club.x : r.club.x, y: r.club.y } : null);
+  // and no wild jumps: a point far from both neighbours is dropped
+  for (let i = 1; i < n - 1; i++) {
+    const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+    if (a && b && c && Math.hypot(b.x - a.x, b.y - a.y) > 3 * Math.hypot(c.x - a.x, c.y - a.y) + 0.05) pts[i] = null;
+  }
   // fill short gaps
   for (let i = 0; i < n; i++) {
     if (pts[i]) continue;
@@ -393,10 +407,10 @@ export function clubMetrics(rows, sw, { hand = 'R', view = 'front', S = 0.25 } =
     if (a >= 0 && b < n && b - a <= 6) { const f = (i - a) / (b - a); pts[i] = { x: pts[a].x + (pts[b].x - pts[a].x) * f, y: pts[a].y + (pts[b].y - pts[a].y) * f, filled: true } }
   }
   const { addr, top, impact, fin } = sw;
-  let have = 0; for (let i = addr; i <= fin; i++) if (pts[i]) have++;
+  let have = 0; for (let i = addr; i <= fin; i++) if (pts[i] && !pts[i].filled) have++;
   const coverage = have / Math.max(1, fin - addr + 1);
-  let down = 0; for (let i = top; i <= impact; i++) if (pts[i]) down++;
-  if (down < Math.max(3, (impact - top) * 0.5)) return { coverage, pts, ok: false };
+  let down = 0; for (let i = top; i <= impact; i++) if (pts[i] && !pts[i].filled) down++;
+  if (coverage < 0.5 || down < Math.max(3, (impact - top) * 0.6)) return { coverage, pts, ok: false };
   const t = rows.map((r) => r.t);
   const speed = pts.map((p, i) => {
     const a = i - 1, b = i + 1;

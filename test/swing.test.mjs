@@ -171,3 +171,12 @@ test('a wrist that jumps to the feet is caught and filled in', () => {
   assert.ok(Math.abs(sw.metrics.peakHandSpeed - clean.peakHandSpeed) < 0.15 * clean.peakHandSpeed, `${sw.metrics.peakHandSpeed} vs ${clean.peakHandSpeed}`);
   assert.equal(sw.grades.takeawayDeg, one({}).r.swings[0].grades.takeawayDeg);
 });
+
+test('clubhead: scattered points (grass, trees) are rejected instead of drawn', async () => {
+  const { clubMetrics } = await import('../swing.js');
+  const { frames } = makeSwing({});
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const f of frames) f.club = { x: rnd(), y: rnd() };
+  const r = analyzeRun(frames, { hand: 'R' }), sw = r.swings[0];
+  assert.equal(clubMetrics(frames.filter((f) => f.lm), sw.idx, { S: r.s.S }).ok, false);
+});
