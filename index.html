@@ -89,6 +89,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
       <div class="form">
         <label>Camera<select id="view"><option value="front">Front (face-on)</option><option value="behind">Behind (down-the-line)</option></select></label>
         <label>Golfer<select id="hand"><option value="R">Right-handed</option><option value="L">Left-handed</option></select></label>
+        <label>Club<select id="club"><option value="driver">Driver</option><option value="iron">Iron or wood off the ground</option></select></label>
         <label>Video speed (file or tab)<select id="slow"><option value="1">Normal speed</option><option value="2">½ speed (slowed 2×)</option><option value="4">¼ speed (slowed 4×)</option><option value="8">⅛ speed (slowed 8×)</option></select></label>
                 <label>Tracking<select id="detail"><option value="60">Quick</option><option value="120" selected>Normal</option><option value="999">Every frame (slowest)</option></select></label>
         <label style="grid-column:span 2;min-width:0">Your height<span style="display:flex;gap:6px"><input id="height" type="number" inputmode="decimal" placeholder="optional" style="flex:1 1 7em;min-width:6em"><select id="hunit" style="flex:0 0 auto;width:auto"><option value="cm">cm</option><option value="in">inches</option></select></span></label>
@@ -195,7 +196,7 @@ const r0 = (v) => Math.round(v), r2 = (v) => Math.round(v * 100) / 100;
 /* ---------- saved settings and history (this device only) ---------- */
 const SKEY = 'cos.settings.v1', HKEY = 'cos.history.v1';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch (e) { return d } };
-let settings = { view: 'front', hand: 'R', slow: '1', detail: '120', height: '', coach: 'off', olUrl: 'http://localhost:11434', olModel: '', ...load(SKEY, {}) };
+let settings = { view: 'front', hand: 'R', club: 'driver', slow: '1', detail: '120', height: '', coach: 'off', olUrl: 'http://localhost:11434', olModel: '', ...load(SKEY, {}) };
 let hist = load(HKEY, []);
 // height is always stored in cm; the box shows it in the chosen unit
 const showHeight = () => { const cm = +settings.height, inch = settings.hunit === 'in'; $('#hunit').value = inch ? 'in' : 'cm'; $('#height').value = cm ? (inch ? Math.round(cm / 2.54 * 10) / 10 : Math.round(cm)) : ''; $('#height').min = inch ? 47 : 120; $('#height').max = inch ? 91 : 230 };
@@ -204,7 +205,7 @@ showHeight();
 $('#cropAsk').checked = settings.cropAsk !== false; // on unless turned off $('#cropAsk').addEventListener('change', (e) => { settings.cropAsk = e.target.checked; saveSettings() });
 $('#height').addEventListener('change', (e) => { const v = parseFloat(e.target.value); settings.height = v ? String(Math.round(settings.hunit === 'in' ? v * 2.54 : v)) : ''; saveSettings(); showHeight() });
 $('#hunit').addEventListener('change', (e) => { settings.hunit = e.target.value; saveSettings(); showHeight() });
-for (const k of ['view', 'hand', 'slow', 'detail', 'coach', 'olUrl', 'olModel']) { $('#' + k).value = settings[k] ?? ''; $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.value; localStorage.setItem(SKEY, JSON.stringify(settings)); if (k === 'view') tip(); if (k === 'coach' || k === 'olUrl') coachUi() }) }
+for (const k of ['view', 'hand', 'club', 'slow', 'detail', 'coach', 'olUrl', 'olModel']) { $('#' + k).value = settings[k] ?? ''; $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.value; localStorage.setItem(SKEY, JSON.stringify(settings)); if (k === 'view') tip(); if (k === 'coach' || k === 'olUrl') coachUi() }) }
 const TIPS = { front: 'Phone on a tripod facing you, at hand height, 3 to 4 m away, whole body and club in frame.', behind: 'Phone on a tripod behind you, on the line through your hands, pointing at the target, at hand height.' };
 function tip() { $('#dropTip').textContent = TIPS[settings.view] + ' Slow motion (120 or 240 fps) gives the best timing. One clip can hold several swings.' }
 tip();
@@ -552,6 +553,7 @@ $('#viewAsk').addEventListener('click', (e) => {
 function selectSwing(i) {
   cur = clip.swings[i]; keyframes = null;
   if (!cur.club) { const S = cur.run.s?.S || 0.25; cur.club = clubMetrics(cur.run.rows, cur.idx, { hand: clip.hand, view: clip.view, S }) }
+  if (cur.club?.ballPos != null) { cur.metrics.ballPos = cur.club.ballPos; cur.grades.ballPos = (settings.club || 'driver') === 'driver' ? cur.club.ballGrade : 'na' } // the ball-position rule is for the driver
   $$('#swingPick button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.sw === i));
   renderScore(cur);
   const rows = cur.run.rows, ix = cur.idx;
@@ -596,7 +598,7 @@ function renderScore(sw) {
     return `<div class="met"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span></div><div class="v">${fmtVal(key, v)}<span class="note">${v == null ? '' : esc(unit)}</span></div><div class="c">${esc(why)} Target ${esc(targetText(key))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
-  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${clubFacts(sw)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
+  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${clubFacts(sw)}${armFacts(m)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
   $('#scoreCard').classList.remove('hide');
   const p = sw.priority, pm = METRICS.find((x) => x.key === p);
   const el = $('#prio'); el.classList.remove('hide');
@@ -608,6 +610,11 @@ function renderScore(sw) {
   $('#finding').textContent = p ? `Work on: ${pm.name.toLowerCase()}` : 'Arms-led swing on model';
   kpis(sw);
 }
+function armFacts(m) {
+  const a = m.armBends; if (!a || clip.view !== 'front') return '';
+  const f = (x) => `${x.lead == null ? '–' : r0(x.lead)}° / ${x.trail == null ? '–' : r0(x.trail)}°`;
+  return `<span>Arm bends, lead / trail <b>${f(a.down)} halfway down, ${f(a.impact)} at impact, ${f(a.after)} 0.1 s after</b> <span class="note">(180° = straight; shown, not graded; face-on makes the lead arm look more bent)</span></span>`;
+}
 function clubFacts(sw) {
   const C = sw.club; $('#lgClub')?.classList.toggle('hide', !C?.ok);
   if (!C?.ok) return `<span>Clubhead <b>not tracked</b> <span class="note">(needs slow motion and a plain background)</span></span>`;
@@ -615,7 +622,8 @@ function clubFacts(sw) {
   const sp = mph ? r0(mph) + ' mph' : r0(C.maxSpeed * 10) / 10 + ' torso/s';
   const when = C.maxMs == null ? '–' : Math.abs(C.maxMs) < 10 ? 'at impact' : C.maxMs > 0 ? `${r0(C.maxMs)} ms after impact` : `${r0(-C.maxMs)} ms before impact`;
   const path = clip.view === 'behind' ? `<span>Clubhead path <b>${C.pathDeg == null ? '–' : r0(C.pathDeg) + '° out'}</b> <span class="note">${C.pathDeg == null ? '' : C.pathDeg >= 30 && C.pathDeg <= 60 ? '(on model, about 45°)' : C.pathDeg < 30 ? '(model is about 45° out; this is flatter or across)' : '(steeper out than the model)'}</span></span>` : '';
-  return `<span>Max clubhead speed <b>${sp}</b> <span class="note">(rough, from video)</span></span><span>Fastest point <b>${when}</b></span>${path}`;
+  const bp = C.ballPos == null ? '' : `<span>Ball position <b>${r2(C.ballPos)}</b> <span class="note">(0 = middle of stance, 1 = under lead shoulder; ${(settings.club || 'driver') === 'driver' ? `driver: middle to just inside the lead shoulder${C.ballGrade === 'work' ? ', <b>outside that</b>' : ''}` : 'not graded for irons'})</span></span>`;
+  return bp + `<span>Max clubhead speed <b>${sp}</b> <span class="note">(rough, from video)</span></span><span>Fastest point <b>${when}</b></span>${path}`;
 }
 function kpis(sw) {
   const METRICS = metricsFor(clip?.view), m = sw?.metrics, good = sw ? Object.values(sw.grades).filter((x) => x === 'good').length : null;
