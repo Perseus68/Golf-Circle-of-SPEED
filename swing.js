@@ -32,6 +32,7 @@ export const PROFILE = {
   pathOutDeg:    { good: [25, 60], ok: [15, 70], better: 'range' }, // hands travel out toward the ball, hip height to impact
   shoulderOpen:  { good: 0.15, ok: 0.30, better: 'low' }, // shoulders opened at impact vs address, torso lengths
   hipOpen:       { good: 0.25, ok: 0.40, better: 'low' }, // hips opened at impact vs address
+  ballPos:       { good: [-0.15, 1.0], ok: [-0.3, 1.25], better: 'range' }, // clubhead at address: 0 = middle of the stance, 1 = under the lead shoulder (driver: middle to just inside the lead shoulder)
   earlyExt:      { good: 0.10, ok: 0.20, better: 'low' }, // hips moved toward the ball, address to impact
   // Detection settings
   minPeakSpeed: 6,    // torso lengths per second: slower hand peaks are not counted as swings
@@ -142,7 +143,7 @@ export function series(frames, hand = 'R') {
     noseX: pick((p) => p.nose.x), noseY: pick((p) => p.nose.y),
     hipX: pick((p) => p.hipM.x), hipY: pick((p) => p.hipM.y),
     shW: pick((p) => Math.abs(p.lS.x - p.tS.x)), hipW: pick((p) => Math.abs(p.lH.x - p.tH.x)),
-    elbow: pick((p) => angleAt(p.tS, p.tE, p.tW)),
+    elbow: pick((p) => angleAt(p.tS, p.tE, p.tW)), leadElbow: pick((p) => angleAt(p.lS, p.lE, p.lW)),
     lHx: pick((p) => p.lHd.x), tHx: pick((p) => p.tHd.x),
     lEx: pick((p) => p.lE.x), tEx: pick((p) => p.tE.x), lSy: pick((p) => p.lS.y),
   };
@@ -288,6 +289,9 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   m.shoulderLoad = s.shW[addr] > 0.05 * s.S ? s.shW[top] / s.shW[addr] : null;
   // Trail arm through impact: elbow angle 50 ms after impact.
   m.trailArmImpactDeg = s.elbow[idxAt(s, T(impact) + 0.05)];
+  // Arm bends (shown, not graded): lead and trail elbow angles halfway down, at impact and 0.1 s after.
+  const ab = (i) => ({ lead: s.leadElbow[i], trail: s.elbow[i] });
+  m.armBends = { down: ab(Math.round((top + impact) / 2)), impact: ab(impact), after: ab(idxAt(s, T(impact) + 0.1)) };
 
   // Hand speed gap: how much faster the trail hand moves than the lead hand at its peak.
   let gap = -Infinity;
@@ -466,7 +470,17 @@ export function clubMetrics(rows, sw, { hand = 'R', view = 'front', S = 0.25 } =
   let have = 0; for (let i = addr; i <= fin; i++) if (pts[i] && !pts[i].filled) have++;
   const coverage = have / Math.max(1, fin - addr + 1);
   let down = 0; for (let i = top; i <= impact; i++) if (pts[i] && !pts[i].filled) down++;
-  if (coverage < 0.5 || down < Math.max(3, (impact - top) * 0.6)) return { coverage, pts, ok: false };
+  if (coverage < 0.5 || down < Math.max(3, (impact - top) * 0.6)) return { coverage, pts, ok: false, ballPos: null };
+  // Ball position (face-on): where the clubhead rests at address, between the middle of the stance (0) and the lead shoulder (1).
+  let ballPos = null;
+  if (view === 'front' && rows[addr]?.lm) {
+    const xs = []; for (let i = Math.max(0, addr - 3); i <= Math.min(n - 1, addr + 3); i++) if (pts[i] && !pts[i].filled) xs.push(pts[i].x);
+    if (xs.length) {
+      xs.sort((a, b) => a - b); const l = rows[addr].lm, X = (i) => (flip ? 1 - l[i].x : l[i].x);
+      const mid = (X(27) + X(28)) / 2, lead = flip ? X(12) : X(11);
+      if (Math.abs(lead - mid) > 0.02) ballPos = (xs[xs.length >> 1] - mid) / (lead - mid);
+    }
+  }
   const t = rows.map((r) => r.t);
   // Repeated frames (a screen recording of slowed video shows each real frame several times) would make the speed
   // jump between 0 and a spike, so measure across one real frame step on each side.
@@ -478,7 +492,7 @@ export function clubMetrics(rows, sw, { hand = 'R', view = 'front', S = 0.25 } =
   });
   let maxI = -1;
   for (let i = top; i < n && t[i] <= t[impact] + 0.12; i++) if (speed[i] != null && (maxI < 0 || speed[i] > speed[maxI])) maxI = i;
-  const out = { ok: true, coverage, pts, maxI, maxSpeed: maxI >= 0 ? speed[maxI] : null, maxMs: maxI >= 0 ? (t[maxI] - t[impact]) * 1000 : null, pathDeg: null };
+  const out = { ok: true, ballPos, ballGrade: grade('ballPos', ballPos, PROFILE), coverage, pts, maxI, maxSpeed: maxI >= 0 ? speed[maxI] : null, maxMs: maxI >= 0 ? (t[maxI] - t[impact]) * 1000 : null, pathDeg: null };
   if (view === 'behind') { // direction the clubhead travels in the last 60 ms before impact, from straight down toward the ball
     let a = impact; while (a > top && t[impact] - t[a - 1] <= 0.06) a--;
     const p0 = pts[a], p1 = pts[impact];

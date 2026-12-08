@@ -552,6 +552,7 @@ $('#viewAsk').addEventListener('click', (e) => {
 function selectSwing(i) {
   cur = clip.swings[i]; keyframes = null;
   if (!cur.club) { const S = cur.run.s?.S || 0.25; cur.club = clubMetrics(cur.run.rows, cur.idx, { hand: clip.hand, view: clip.view, S }) }
+  if (cur.club?.ballPos != null) { cur.metrics.ballPos = cur.club.ballPos; cur.grades.ballPos = cur.club.ballGrade }
   $$('#swingPick button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.sw === i));
   renderScore(cur);
   const rows = cur.run.rows, ix = cur.idx;
@@ -596,7 +597,7 @@ function renderScore(sw) {
     return `<div class="met"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span></div><div class="v">${fmtVal(key, v)}<span class="note">${v == null ? '' : esc(unit)}</span></div><div class="c">${esc(why)} Target ${esc(targetText(key))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
-  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${clubFacts(sw)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
+  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${clubFacts(sw)}${armFacts(m)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
   $('#scoreCard').classList.remove('hide');
   const p = sw.priority, pm = METRICS.find((x) => x.key === p);
   const el = $('#prio'); el.classList.remove('hide');
@@ -608,6 +609,11 @@ function renderScore(sw) {
   $('#finding').textContent = p ? `Work on: ${pm.name.toLowerCase()}` : 'Arms-led swing on model';
   kpis(sw);
 }
+function armFacts(m) {
+  const a = m.armBends; if (!a || clip.view !== 'front') return '';
+  const f = (x) => `${x.lead == null ? '–' : r0(x.lead)}° / ${x.trail == null ? '–' : r0(x.trail)}°`;
+  return `<span>Arm bends, lead / trail <b>${f(a.down)} halfway down, ${f(a.impact)} at impact, ${f(a.after)} 0.1 s after</b> <span class="note">(180° = straight; shown, not graded; face-on makes the lead arm look more bent)</span></span>`;
+}
 function clubFacts(sw) {
   const C = sw.club; $('#lgClub')?.classList.toggle('hide', !C?.ok);
   if (!C?.ok) return `<span>Clubhead <b>not tracked</b> <span class="note">(needs slow motion and a plain background)</span></span>`;
@@ -615,7 +621,8 @@ function clubFacts(sw) {
   const sp = mph ? r0(mph) + ' mph' : r0(C.maxSpeed * 10) / 10 + ' torso/s';
   const when = C.maxMs == null ? '–' : Math.abs(C.maxMs) < 10 ? 'at impact' : C.maxMs > 0 ? `${r0(C.maxMs)} ms after impact` : `${r0(-C.maxMs)} ms before impact`;
   const path = clip.view === 'behind' ? `<span>Clubhead path <b>${C.pathDeg == null ? '–' : r0(C.pathDeg) + '° out'}</b> <span class="note">${C.pathDeg == null ? '' : C.pathDeg >= 30 && C.pathDeg <= 60 ? '(on model, about 45°)' : C.pathDeg < 30 ? '(model is about 45° out; this is flatter or across)' : '(steeper out than the model)'}</span></span>` : '';
-  return `<span>Max clubhead speed <b>${sp}</b> <span class="note">(rough, from video)</span></span><span>Fastest point <b>${when}</b></span>${path}`;
+  const bp = C.ballPos == null ? '' : `<span>Ball position <b>${r2(C.ballPos)}</b> <span class="note">(0 = middle of stance, 1 = under lead shoulder; driver: middle to just inside the lead shoulder${C.ballGrade === 'work' ? ', <b>outside that</b>' : ''})</span></span>`;
+  return bp + `<span>Max clubhead speed <b>${sp}</b> <span class="note">(rough, from video)</span></span><span>Fastest point <b>${when}</b></span>${path}`;
 }
 function kpis(sw) {
   const METRICS = metricsFor(clip?.view), m = sw?.metrics, good = sw ? Object.values(sw.grades).filter((x) => x === 'good').length : null;
