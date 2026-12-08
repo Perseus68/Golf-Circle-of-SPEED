@@ -300,7 +300,9 @@ function clubStep(p, frame) { // p: pose of this frame, frame: its record. Sets 
   const d = cctx.getImageData(0, 0, CW, ch).data, g = new Uint8Array(CW * ch);
   for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
   const { g2, g1, p1, f1 } = club;
+  if (g1 && g1.length === g.length) { let d = 0, c = 0; for (let k = 0; k < g.length; k += 7) { d += Math.abs(g[k] - g1[k]); c++ } frame.dup = d / c < 0.1 } // a repeated frame (screen recordings of slowed video)
   if (g2 && g1 && p1 && f1) { const c = clubFind(g2, g1, g, p1, CW, ch); f1.club = c && crop ? { x: crop.x + c.x * crop.w, y: crop.y + c.y * crop.h } : c }
+  if (p) { frame._g = g; frame._p = p; frame._w = CW; frame._h = ch; frame._crop = crop ? { ...crop } : null } // kept for the shaft finder
   club.g2 = g1; club.g1 = g; club.p1 = p; club.f1 = frame;
   if (!p) club.last = null;
 }
@@ -325,6 +327,59 @@ function clubFind(a, b, c, p, W, H) {
   const cx = sel.reduce((s, h) => s + h[0], 0) / sel.length, cy = sel.reduce((s, h) => s + h[1], 0) / sel.length;
   club.last = [cx, cy];
   return { x: cx / W, y: cy / H };
+}
+
+/* Clubhead from the shaft: in each frame, find the thin straight line that leaves the hands (the shaft) by testing
+   every direction, ignoring the forearms and anything that is in the background (median of the clip). The direction
+   is followed from frame to frame so blurred frames do not jump; the clubhead sits a club length along it. */
+function shaftTrack(frames) {
+  const fs = frames.filter((f) => f._g && f._p);
+  const drop = () => frames.forEach((f) => { delete f._g; delete f._p });
+  if (fs.length < 12) return drop();
+  const W = fs[0]._w, H = fs[0]._h, N = W * H;
+  if (fs.some((f) => f._w !== W || f._h !== H)) return drop();
+  const step = Math.max(1, Math.floor(fs.length / 41)), smp = fs.filter((_, i) => i % step === 0).slice(0, 41), bg = new Uint8Array(N), col = new Uint8Array(smp.length);
+  for (let k = 0; k < N; k++) { for (let j = 0; j < smp.length; j++) col[j] = smp[j]._g[k]; col.sort(); bg[k] = col[col.length >> 1] }
+  const M = 120, angs = Array.from({ length: M }, (_, i) => i * 2 * Math.PI / M), R = 40;
+  const dts = fs.slice(1).map((f, i) => f.t - fs[i].t).filter((d) => d > 0).sort((a, b) => a - b), dt = dts[dts.length >> 1] || 1 / 30;
+  const maxStep = Math.min(40, Math.max(12, Math.round(2500 * dt / 3))); // in 3° steps: the club turns up to ~2500°/s
+  const S = [], geo = [];
+  for (const f of fs) {
+    const p = f._p, g = f._g, X = (q) => q.x * W, Y = (q) => q.y * H;
+    const hx = (X(p[15]) + X(p[16])) / 2, hy = (Y(p[15]) + Y(p[16])) / 2;
+    const T = Math.hypot((X(p[11]) + X(p[12]) - X(p[23]) - X(p[24])) / 2, (Y(p[11]) + Y(p[12]) - Y(p[23]) - Y(p[24])) / 2);
+    const L = 1.8 * T, arms = [13, 14].map((e) => Math.atan2(Y(p[e]) - hy, X(p[e]) - hx));
+    const fg = (x, y) => { const xi = Math.round(x), yi = Math.round(y); if (xi < 0 || yi < 0 || xi >= W || yi >= H) return -1; const k = yi * W + xi; return Math.abs(g[k] - bg[k]) };
+    const sc = new Float32Array(M);
+    for (let a = 0; a < M; a++) {
+      const th = angs[a]; if (arms.some((b) => Math.abs(((th - b + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) < 0.44)) continue;
+      const dx = Math.cos(th), dy = Math.sin(th), px = -dy * 2.5, py = dx * 2.5; let sum = 0, cnt = 0;
+      for (let r = 0; r < R; r++) {
+        const d = L * (0.2 + 0.65 * r / (R - 1)), x = hx + d * dx, y = hy + d * dy, c = fg(x, y); if (c < 0) continue;
+        const s1 = fg(x + px, y + py), s2 = fg(x - px, y - py); cnt++;
+        if (s1 >= 0 && s2 >= 0) sum += Math.max(0, Math.min(c - s1, c - s2));
+      }
+      sc[a] = cnt > 0.6 * R ? sum / cnt : 0;
+    }
+    S.push(sc); geo.push({ hx, hy, L });
+  }
+  // follow the direction through the clip (best total score, small penalty per degree turned, limited turn per frame)
+  const n = S.length, back = [], pen = 0.12; let cost = Float32Array.from(S[0]);
+  for (let i = 1; i < n; i++) {
+    const nc = new Float32Array(M), bk = new Int16Array(M);
+    for (let a = 0; a < M; a++) { let best = -Infinity, bi = a; for (let d = -maxStep; d <= maxStep; d++) { const b = (a + d + M) % M, v = cost[b] - pen * Math.abs(d); if (v > best) { best = v; bi = b } } nc[a] = best + S[i][a]; bk[a] = bi }
+    cost = nc; back.push(bk);
+  }
+  let a = 0; for (let k = 1; k < M; k++) if (cost[k] > cost[a]) a = k;
+  const path = new Array(n); path[n - 1] = a; for (let i = n - 1; i > 0; i--) path[i - 1] = back[i - 1][path[i]];
+  const vals = path.map((a, i) => S[i][a]).sort((x, y) => x - y), floor = 0.35 * vals[vals.length >> 1];
+  fs.forEach((f, i) => {
+    const { hx, hy, L } = geo[i], th = angs[path[i]];
+    if (S[i][path[i]] < floor) { f.club = null; return } // shaft not visible here (blur): leave a gap
+    const cx = (hx + L * Math.cos(th)) / W, cy = (hy + L * Math.sin(th)) / H, cr = f._crop;
+    f.club = cr ? { x: cr.x + cx * cr.w, y: cr.y + cy * cr.h } : { x: cx, y: cy };
+  });
+  drop();
 }
 
 /* Pick the golfer: the biggest body, staying with the same one from frame to frame. */
@@ -454,6 +509,7 @@ async function analyzeInner(file, slowOverride, opts) {
     for (const sl of [2, 4, 8].filter((x) => x !== slow)) { analyseAll(sl); if (runs.some((r) => r.swings.length)) { speedNote = `No swing was found at the Video speed you chose, but one fits a video slowed ${sl}×. Set Video speed to match so the tempo numbers are right.`; slow = sl; break } }
     if (!speedNote) analyseAll(slow);
   }
+  runs.forEach((r) => shaftTrack(r.frames));
   $('#prog').classList.add('hide');
   showResults(runs, { slow, hand, view, fileFps, fpsA, speedNote });
 }

@@ -468,8 +468,11 @@ export function clubMetrics(rows, sw, { hand = 'R', view = 'front', S = 0.25 } =
   let down = 0; for (let i = top; i <= impact; i++) if (pts[i] && !pts[i].filled) down++;
   if (coverage < 0.5 || down < Math.max(3, (impact - top) * 0.6)) return { coverage, pts, ok: false };
   const t = rows.map((r) => r.t);
+  // Repeated frames (a screen recording of slowed video shows each real frame several times) would make the speed
+  // jump between 0 and a spike, so measure across one real frame step on each side.
+  const k = Math.max(1, Math.round(n / Math.max(1, rows.filter((r) => !r.dup).length)));
   const speed = pts.map((p, i) => {
-    const a = i - 1, b = i + 1;
+    const a = i - k, b = i + k;
     if (a < 0 || b >= n || !pts[a] || !pts[b] || !p) return null;
     return Math.hypot(pts[b].x - pts[a].x, pts[b].y - pts[a].y) / (t[b] - t[a]) / S;
   });
