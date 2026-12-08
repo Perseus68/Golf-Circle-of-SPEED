@@ -102,8 +102,9 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
         <div id="tabBox" class="hide" style="display:grid;gap:6px;place-items:center"><div class="bar" style="justify-content:center"><button id="tabBtn" type="button">Analyse a browser tab</button></div><span class="note">On a computer (Chrome or Edge): play a swing video in another tab, for example on YouTube, share that tab, and press Stop when the swing is done. Slowing the video to ¼ speed gives better timing; set Video speed above to match.</span></div>
         <span class="note hide" id="tabNote">To analyse a swing playing in another browser tab (YouTube and similar), open this app from its own web address in Chrome or Edge on a computer. Inside Claude, browsers do not allow screen sharing.</span>
       </div>
-      <div class="bar hide" id="cropBar" style="justify-content:center"><button id="cropUse" class="pri" type="button">Use this box</button><button id="cropAll" type="button">Whole frame</button></div>
       <div class="stage hide" id="stage"><video id="vid" playsinline muted></video><canvas id="ov"></canvas></div>
+      <div class="card hide" id="cropBar" style="display:grid;gap:8px;justify-items:center;text-align:center"><b>Crop: press and drag on the video above to draw a box around the golfer.</b><span class="note">Leave room for the club at the top of the backswing and at the finish. Drag again to redraw.</span><div class="bar" style="justify-content:center"><button id="cropUse" class="pri" type="button" disabled>Use this box</button><button id="cropAll" type="button">Whole frame (no crop)</button></div></div>
+      <button id="cancelBtn" class="hide" type="button">Cancel analysis</button>
       <div class="prog hide" id="prog"><i></i></div>
       <button id="tabStop" class="pri hide" type="button">Stop and analyse</button>
       <div id="swingPick" class="bar hide"></div>
@@ -235,13 +236,13 @@ function pickCrop() {
   return new Promise((done) => {
     let a = null, b = null, drag = false;
     const N = (e) => { const r = ov.getBoundingClientRect(), d = devicePixelRatio, { w, hh, ox, oy } = box(); return { x: Math.min(1, Math.max(0, ((e.clientX - r.left) * d - ox) / w)), y: Math.min(1, Math.max(0, ((e.clientY - r.top) * d - oy) / hh)) } };
-    const draw = () => { octx.clearRect(0, 0, ov.width, ov.height); if (!a || !b) return; const { w, hh, ox, oy } = box(), x = ox + Math.min(a.x, b.x) * w, y = oy + Math.min(a.y, b.y) * hh, W = Math.abs(b.x - a.x) * w, H = Math.abs(b.y - a.y) * hh; octx.fillStyle = 'rgba(0,0,0,.5)'; octx.fillRect(0, 0, ov.width, ov.height); octx.clearRect(x, y, W, H); octx.strokeStyle = '#f2b705'; octx.lineWidth = 3 * devicePixelRatio; octx.strokeRect(x, y, W, H) };
+    const draw = () => { octx.clearRect(0, 0, ov.width, ov.height); if (!a || !b) return; $('#cropUse').disabled = !(Math.abs(b.x - a.x) > .05 && Math.abs(b.y - a.y) > .05); const { w, hh, ox, oy } = box(), x = ox + Math.min(a.x, b.x) * w, y = oy + Math.min(a.y, b.y) * hh, W = Math.abs(b.x - a.x) * w, H = Math.abs(b.y - a.y) * hh; octx.fillStyle = 'rgba(0,0,0,.5)'; octx.fillRect(0, 0, ov.width, ov.height); octx.clearRect(x, y, W, H); octx.strokeStyle = '#f2b705'; octx.lineWidth = 3 * devicePixelRatio; octx.strokeRect(x, y, W, H) };
     const down = (e) => { a = b = N(e); drag = true; ov.setPointerCapture(e.pointerId); draw() };
     const move = (e) => { if (drag) { b = N(e); draw() } };
     const up = () => { drag = false };
     ov.style.touchAction = 'none'; ov.style.cursor = 'crosshair';
     ov.addEventListener('pointerdown', down); ov.addEventListener('pointermove', move); ov.addEventListener('pointerup', up);
-    $('#cropBar').classList.remove('hide');
+    $('#cropUse').disabled = true; $('#cropBar').classList.remove('hide'); $('#cropBar').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     const end = (use) => {
       ov.removeEventListener('pointerdown', down); ov.removeEventListener('pointermove', move); ov.removeEventListener('pointerup', up);
       ov.style.cursor = ''; ov.style.touchAction = ''; $('#cropBar').classList.add('hide'); octx.clearRect(0, 0, ov.width, ov.height);
@@ -339,10 +340,22 @@ function pickPose(all, prev) {
 }
 
 /* ---------- analysis ---------- */
+let cancelled = false;
+const CANCEL = () => Object.assign(new Error('Analysis cancelled. Pick another video when ready.'), { cancel: true });
+const checkCancel = () => { if (cancelled) throw CANCEL() };
+$('#cancelBtn').addEventListener('click', () => {
+  cancelled = true; if (!$('#cropBar').classList.contains('hide')) $('#cropAll').click();
+  vid.pause(); $('#cancelBtn').classList.add('hide'); $('#prog').classList.add('hide');
+  $('#stage').classList.add('hide'); $('#drop').classList.remove('hide'); status('Cancelling…');
+});
 let clip = null, cur = null, keyframes = null;
 const drawState = { raf: 0 };
 
 async function analyze(file, slowOverride, opts = {}) {
+  cancelled = false; $('#cancelBtn').classList.remove('hide');
+  try { return await analyzeInner(file, slowOverride, opts) } finally { $('#cancelBtn').classList.add('hide') }
+}
+async function analyzeInner(file, slowOverride, opts) {
   cancelAnimationFrame(drawState.raf); keyframes = null; cur = null;
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#prog').classList.remove('hide');
   ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#viewAsk', '#setupNotes', '#swingAI'].forEach((s) => $(s).classList.add('hide'));
@@ -362,7 +375,7 @@ async function analyze(file, slowOverride, opts = {}) {
   if ($('#cropAsk').checked) {
     await seek(Math.min(0.5, (vid.duration || 1) / 4));
     status('Drag a box around the golfer, with room for the club at the top and the finish, then press "Use this box".');
-    crop = await pickCrop(); await seek(0);
+    crop = await pickCrop(); checkCancel(); await seek(0);
   }
   status('Checking the frame rate…');
   // a tab recording has no reliable seek index, so it is tracked by playing it through instead
@@ -383,6 +396,7 @@ async function analyze(file, slowOverride, opts = {}) {
   if (!playThrough && dur / slow > 8) {
     const step = .1 * slow, n = Math.floor(dur / step), pts = [];
     for (let i = 0; i <= n; i++) {
+      checkCancel();
       const vt = i * step, p = await sampleAt(vt);
       if (p) pts.push({ t: vt / slow, x: (p[15].x + p[16].x) / 2, y: (p[15].y + p[16].y) / 2, s: Math.hypot(p[11].x / 2 + p[12].x / 2 - p[23].x / 2 - p[24].x / 2, p[11].y / 2 + p[12].y / 2 - p[23].y / 2 - p[24].y / 2) || .2 });
       if (i % 5 === 0) { $('#prog i').style.width = (i / n * 30) + '%'; status(`Looking for swings… ${Math.round(vt)} of ${Math.round(dur)} s`) }
@@ -407,6 +421,7 @@ async function analyze(file, slowOverride, opts = {}) {
       const guard = setTimeout(end, Math.max(10, dur) * 4000 + 15000);
       vid.onended = end;
       const cb = (now, md) => {
+        if (cancelled) return end();
         const p = pickPose(detectAll(lm), prev); if (p) prev = p;
         const k = p ? p.map((q) => ({ x: q.x, y: q.y, visibility: q.visibility ?? 1 })) : null;
         const f = { t: md.mediaTime / slow, vt: md.mediaTime, lm: k }; frames.push(f); clubStep(k, f);
@@ -415,7 +430,7 @@ async function analyze(file, slowOverride, opts = {}) {
       };
       vid.requestVideoFrameCallback(cb); vid.playbackRate = .25; vid.play().catch(end);
     });
-    vid.pause();
+    vid.pause(); checkCancel();
     frames.sort((x, y) => x.vt - y.vt);
     runs.push({ frames, rows: frames.filter((f) => f.lm) });
     const span = frames.length > 1 ? frames[frames.length - 1].vt - frames[0].vt : 0;
@@ -424,6 +439,7 @@ async function analyze(file, slowOverride, opts = {}) {
   for (const [a, b] of playThrough ? [] : windows) {
     const frames = []; prev = null; poseTs += 1000; clubReset();
     for (let vt = a; vt <= b; vt += 1 / fpsA) {
+      checkCancel();
       const p = await sampleAt(vt + .5 / fileFps);
       const f = { t: vt / slow, vt, lm: p }; frames.push(f); clubStep(p, f);
       if (++done % 10 === 0) { $('#prog i').style.width = (30 * (dur / slow > 8) + done / totalN * (100 - 30 * (dur / slow > 8))) + '%'; status(`Tracking your swing: frame ${done} of ${totalN}…`); drawFrame(p) }
