@@ -209,7 +209,7 @@ export function findSwings(s, profile = PROFILE) {
     const settled = (i) => {
       if (s.hy[i] <= s.hipY[i]) return false;
       const a = idxAt(s, s.t[i] - 0.2); let still = 0;
-      for (let k = a; k <= i; k++) if (s.v[k] < profile.stillSpeed) still++;
+      for (let k = a; k <= i; k++) if (s.v[k] < 0.5 * profile.stillSpeed) still++;
       return i - a >= 2 && still >= 0.8 * (i - a + 1);
     };
     while (addr > 0 && s.t[top] - s.t[addr] < 6) { if (settled(addr)) { found = true; break; } addr--; }
