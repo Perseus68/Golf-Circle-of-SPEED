@@ -510,7 +510,7 @@ function selectSwing(i) {
 const GRADE = { good: 'On model', ok: 'Close', work: 'Work on this', na: 'Not measured' };
 function fmtVal(key, v) {
   if (v == null || !Number.isFinite(v)) return '–';
-  if (/Drift|Sway|Drop|Open|Ext|Load|High/.test(key)) return r2(v);
+  if (/Drift|Sway|Drop|Open|Ext|Load|High|circle/.test(key)) return r2(v);
   if (key === 'armsFirstMs' || key === 'crossoverMs') return (v > 0 ? '+' : '') + r0(v);
   return r0(v);
 }
@@ -520,7 +520,9 @@ const EXPLAIN = {
   shoulderLoad: (v) => `Shoulder line at the top was ${r0(v * 100)}% of its width at address (smaller means a fuller turn).`,
   trailArmImpactDeg: (v) => `Trail elbow was at ${r0(v)}° just after impact (180° is straight).`,
   armsFirstMs: (v, m) => v >= 0 ? `Arms started down ${r0(v)} ms before the body unwound.` : `The ${m.hipLagMs < m.shoulderLagMs ? 'hips' : 'shoulders'} started unwinding ${r0(-v)} ms before the arms came down.`,
-  crossoverMs: (v) => v >= 0 ? `Trail elbow passed the lead elbow ${r0(v)} ms after impact.` : `Trail elbow passed the lead elbow ${r0(-v)} ms before impact.`,
+  crossoverMs: (v, m) => { const w = m && m.crossoverFrom === 'elbows' ? 'elbow' : 'hand'; return v >= 0 ? `Trail ${w} passed the lead ${w} ${r0(v)} ms after impact.` : `Trail ${w} passed the lead ${w} ${r0(-v)} ms before impact.`; },
+  circleWidth: (v) => `Face-on, the hands travelled ${r2(v)} torso lengths across from the top to the finish.`,
+  circleRound: (v, m) => `The hand path from the top through impact strayed on average ${r0(v * 100)}% of its radius from a true circle${m && m.circleRadius ? ` (radius ${r2(m.circleRadius)} torso lengths)` : ''}.`,
   finishHigh: (v) => v >= 0 ? `After impact the hands' high point was ${r2(v)} torso lengths above the lead shoulder (the final finish can be lower).` : `After impact the hands never got above the lead shoulder (high point ${r2(-v)} torso lengths below it).`,
   headDrift: (v) => `Head moved ${r2(v)} torso lengths from address to impact.`,
   hipSway: (v) => `Hips slid ${r2(v)} torso lengths from address to impact.`,
@@ -534,7 +536,7 @@ function renderScore(sw) {
   const m = sw.metrics, g = sw.grades, METRICS = metricsFor(clip.view);
   $('#mets').innerHTML = METRICS.map(({ key, name, unit, cue }) => {
     const v = m[key], gr = g[key];
-    const why = v == null ? (key === 'crossoverMs' ? 'The trail elbow never passed the lead elbow on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
+    const why = v == null ? (key === 'crossoverMs' ? 'The trail hand never passed the lead hand on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
     return `<div class="met"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span></div><div class="v">${fmtVal(key, v)}<span class="note">${v == null ? '' : esc(unit)}</span></div><div class="c">${esc(why)} Target ${esc(targetText(key))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
@@ -772,7 +774,7 @@ function coachPrompt(sw, withImages) {
   return { system: COACH_RULES + '\n\n' + playbookText(keys), user: (withImages ? 'The four images are frames at address, top, impact and finish.\n' : '') + swingFacts(sw) };
 }
 function playbookAdvice(sw) {
-  const METRICS = metricsFor(clip.view), work = METRICS.filter(({ key }) => sw.grades[key] === 'work'), ok = METRICS.filter(({ key }) => sw.grades[key] === 'ok');
+  const METRICS = metricsFor(clip.view).filter((x) => x.coach !== false), work = METRICS.filter(({ key }) => sw.grades[key] === 'work'), ok = METRICS.filter(({ key }) => sw.grades[key] === 'ok');
   const pick = sw.priority ? [METRICS.find((x) => x.key === sw.priority), ...work.filter((x) => x.key !== sw.priority)].slice(0, 2) : [];
   const sl = sliceCheck(sw.metrics, sw.grades), sliceTxt = sl.length ? '\n\nSlice risk: ' + sl.map((c) => c.name.toLowerCase()).join('; ') + '.' : '';
   if (!pick.length) return 'Every cue is on model. Keep grooving it and film again next session to check the trend.' + (ok.length ? `\n\nClosest to slipping: ${ok.map((x) => x.name.toLowerCase()).join(', ')}.` : '') + sliceTxt;

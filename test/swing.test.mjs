@@ -180,3 +180,16 @@ test('clubhead: scattered points (grass, trees) are rejected instead of drawn', 
   const r = analyzeRun(frames, { hand: 'R' }), sw = r.swings[0];
   assert.equal(clubMetrics(frames.filter((f) => f.lm), sw.idx, { S: r.s.S }).ok, false);
 });
+
+test('crossover is read from the hands even when the forearms rotate without crossing', () => {
+  const m = one({ noElbowSwap: true }).r.swings[0].metrics;
+  assert.equal(m.crossoverFrom, 'hands');
+  assert.ok(m.crossoverMs != null && Math.abs(m.crossoverMs - 30) < 40, String(m.crossoverMs));
+});
+
+test('hand circle: width and roundness are measured and never picked as the coaching priority', () => {
+  const sw = one({}).r.swings[0];
+  assert.ok(sw.metrics.circleWidth > 0.5, String(sw.metrics.circleWidth));
+  assert.ok(sw.metrics.circleRound >= 0 && sw.metrics.circleRound < 1, String(sw.metrics.circleRound));
+  assert.ok(!['circleWidth', 'circleRound'].includes(sw.priority));
+});

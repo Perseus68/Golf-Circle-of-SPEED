@@ -19,7 +19,9 @@ export const PROFILE = {
   takeawayDeg:   { good: 30,  ok: 45,  better: 'low'  }, // hands' rise angle in the first part of the takeaway
   trailElbowDeg: { good: 155, ok: 140, better: 'high' }, // straightest the trail arm stays until hip height
   armsFirstMs:   { good: 0,   ok: -40, better: 'high' }, // arms start down before the body unwinds (ms)
-  crossoverMs:   { good: [-20, 150], ok: [-60, 250], better: 'range' }, // trail forearm passes lead forearm (elbows), vs impact (ms). Estimate: tune on real swings
+  crossoverMs:   { good: [-20, 150], ok: [-60, 250], better: 'range' }, // trail hand passes lead hand (knuckles; elbows as backup), vs impact (ms). Estimate: tune on real swings
+  circleWidth:   { good: 2.0, ok: 1.5, better: 'high' }, // face-on width of the hand circle, top to finish, torso lengths. Estimate: tune on real swings
+  circleRound:   { good: 0.12, ok: 0.2, better: 'low' }, // how far the hand path strays from a true circle, top to just after impact (share of its radius). Estimate
   finishHigh:    { good: 0.2, ok: 0,   better: 'high' }, // hands at the finish, torso lengths above the lead shoulder
   headDrift:     { good: 0.15, ok: 0.25, better: 'low' }, // torso lengths
   hipSway:       { good: 0.20, ok: 0.35, better: 'low' }, // torso lengths
@@ -46,14 +48,18 @@ export const METRICS_FRONT = [
     cue: 'The shoulders turn fully so the backswing is loaded; the club stays under the shoulder line.' },
   { key: 'armsFirstMs',   name: 'Arms start the downswing', unit: ' ms',
     cue: 'Arms start down first; shoulders and hips follow on their own.' },
-  { key: 'crossoverMs',   name: 'Trail forearm overtakes lead forearm', unit: ' ms',
-    cue: 'The trail arm rotates over the lead arm just after impact (read from the elbows; an estimate).' },
+  { key: 'crossoverMs',   name: 'Trail hand overtakes lead hand', unit: ' ms',
+    cue: 'The trail arm rotates over the lead arm just after impact (read from the hand points; an estimate).' },
   { key: 'trailArmImpactDeg', name: 'Trail arm fires through impact', unit: '°',
     cue: 'The trail arm extends hard through the ball, pushing the trail hand past the lead hand.' },
   { key: 'finishHigh',    name: 'Hands swing up over the lead shoulder', unit: ' torso lengths',
     cue: 'After impact the hands reach a high point over the lead shoulder before folding; the final finish can be lower.' },
   { key: 'headDrift',     name: 'Head stays steady', unit: ' torso lengths',
     cue: 'The body stabilises: head stays in place while the arms swing.' },
+  { key: 'circleWidth', name: 'Wide hand circle', unit: ' torso lengths', coach: false,
+    cue: 'Face-on, how wide the hands travel from the top to the finish (an estimate, scored only).' },
+  { key: 'circleRound', name: 'Round hand circle', unit: '', coach: false,
+    cue: 'Face-on, how close the hand path from the top through impact is to a true circle (an estimate, scored only).' },
   { key: 'hipSway',       name: 'Hips stay centred', unit: ' torso lengths',
     cue: 'Hips turn in place rather than sliding toward or away from the target.' },
 ];
@@ -75,8 +81,8 @@ export const METRICS_BEHIND = [
 export const metricsFor = (view) => (view === 'behind' ? METRICS_BEHIND : METRICS_FRONT);
 export const METRICS = METRICS_FRONT;
 
-const LEFT = { sh: 11, el: 13, wr: 15, idx: 19, hip: 23, ank: 27 };
-const RIGHT = { sh: 12, el: 14, wr: 16, idx: 20, hip: 24, ank: 28 };
+const LEFT = { sh: 11, el: 13, wr: 15, idx: 19, pk: 17, hip: 23, ank: 27 };
+const RIGHT = { sh: 12, el: 14, wr: 16, idx: 20, pk: 18, hip: 24, ank: 28 };
 
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -100,6 +106,9 @@ export function canon(lm, hand = 'R') {
     lS: P(L.sh), lE: P(L.el), lW: P(L.wr), lH: P(L.hip), lA: P(L.ank),
     tS: P(T.sh), tE: P(T.el), tW: P(T.wr), tH: P(T.hip), tA: P(T.ank),
   };
+  // Hand point: middle of the index and pinky knuckles when the tracker gives them (they sit past the wrist), else the wrist.
+  const H = (side, w) => (lm.length > 20 ? mid(P(side.idx), P(side.pk)) : w);
+  p.lHd = H(L, p.lW); p.tHd = H(T, p.tW);
   p.hands = mid(p.lW, p.tW);
   p.shM = mid(p.lS, p.tS);
   p.hipM = mid(p.lH, p.tH);
@@ -134,6 +143,7 @@ export function series(frames, hand = 'R') {
     hipX: pick((p) => p.hipM.x), hipY: pick((p) => p.hipM.y),
     shW: pick((p) => Math.abs(p.lS.x - p.tS.x)), hipW: pick((p) => Math.abs(p.lH.x - p.tH.x)),
     elbow: pick((p) => angleAt(p.tS, p.tE, p.tW)),
+    lHx: pick((p) => p.lHd.x), tHx: pick((p) => p.tHd.x),
     lEx: pick((p) => p.lE.x), tEx: pick((p) => p.tE.x), lSy: pick((p) => p.lS.y),
   };
   const vel = (xs, ys) => xs.map((_, i) => {
@@ -148,6 +158,21 @@ export function series(frames, hand = 'R') {
 }
 
 const idxAt = (s, t) => { let i = 0; while (i < s.n - 1 && s.t[i] < t) i++; return i; };
+function fitCircle(s, a, b) { // Kasa least-squares circle through the hand points a..b
+  const n = b - a + 1; if (n < 6) return null;
+  let mx = 0, my = 0; for (let i = a; i <= b; i++) { mx += s.hx[i]; my += s.hy[i]; } mx /= n; my /= n;
+  let Suu = 0, Svv = 0, Suv = 0, Suuu = 0, Svvv = 0, Suvv = 0, Svuu = 0;
+  for (let i = a; i <= b; i++) {
+    const u = s.hx[i] - mx, v = s.hy[i] - my;
+    Suu += u * u; Svv += v * v; Suv += u * v; Suuu += u * u * u; Svvv += v * v * v; Suvv += u * v * v; Svuu += v * u * u;
+  }
+  const det = Suu * Svv - Suv * Suv; if (Math.abs(det) < 1e-12) return null;
+  const c1 = (Suuu + Suvv) / 2, c2 = (Svvv + Svuu) / 2;
+  const uc = (c1 * Svv - c2 * Suv) / det, vc = (c2 * Suu - c1 * Suv) / det;
+  const r = Math.sqrt(uc * uc + vc * vc + (Suu + Svv) / n);
+  let e = 0; for (let i = a; i <= b; i++) { const d = Math.hypot(s.hx[i] - mx - uc, s.hy[i] - my - vc) - r; e += d * d; }
+  return { r, rms: Math.sqrt(e / n) };
+}
 function argBy(s, a, b, fn, better) { // index in [a,b] where fn(i) is lowest ('min') or highest ('max')
   let best = -1, bv = better === 'min' ? Infinity : -Infinity;
   for (let i = Math.max(0, a); i <= Math.min(s.n - 1, b); i++) {
@@ -230,17 +255,22 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   m.hipLagMs = (hipT - T(top)) * 1000;
   m.armsFirstMs = Math.min(m.shoulderLagMs, m.hipLagMs);
 
-  // 4. Crossover, read from the forearms: the trail elbow passes the lead elbow toward the target and stays past.
-  // (On the grip the wrists are only a few cm apart, closer than the tracker can separate; the elbows are far apart.)
-  const gx = (i) => s.tEx[i] - s.lEx[i];
-  let cross = -1, wasBehind = false;
-  const start = Math.max(top, idxAt(s, T(impact) - 0.1)), end = idxAt(s, T(impact) + 0.4), hold = Math.max(2, Math.round(0.03 * s.fps));
-  for (let i = start; i <= end; i++) {
-    if (gx(i) <= 0) { wasBehind = true; continue; }
-    if (!wasBehind) continue;
-    let ok = true; for (let k = i; k < Math.min(s.n, i + hold); k++) if (gx(k) <= 0) ok = false;
-    if (ok) { cross = i; break; }
-  }
+  // 4. Crossover, read from the hands (index/pinky knuckles): the trail hand passes the lead hand toward the target and stays past.
+  // Face-on the forearms can rotate without crossing, so the elbows are only a backup when the hands give no reading.
+  const findCross = (gx) => {
+    const start = Math.max(top, idxAt(s, T(impact) - 0.1)), end = idxAt(s, T(impact) + 0.4), hold = Math.max(2, Math.round(0.03 * s.fps));
+    let wasBehind = false;
+    for (let i = start; i <= end; i++) {
+      if (gx(i) <= 0) { wasBehind = true; continue; }
+      if (!wasBehind) continue;
+      let ok = true; for (let k = i; k < Math.min(s.n, i + hold); k++) if (gx(k) <= 0) ok = false;
+      if (ok) return i;
+    }
+    return -1;
+  };
+  let cross = findCross((i) => s.tHx[i] - s.lHx[i]);
+  m.crossoverFrom = 'hands';
+  if (cross < 0) { cross = findCross((i) => s.tEx[i] - s.lEx[i]); m.crossoverFrom = cross >= 0 ? 'elbows' : null; }
   m.crossoverMs = cross >= 0 ? (T(cross) - T(impact)) * 1000 : null;
 
   // Shoulder load: how narrow the shoulders look face-on at the top compared with address.
@@ -257,6 +287,14 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   let best = -Infinity;
   for (let i = impact; i < s.n && T(i) - T(impact) <= 1.2; i++) best = Math.max(best, (s.lSy[i] - s.hy[i]) / s.S);
   m.finishHigh = Number.isFinite(best) ? best : null;
+
+  // Hand circle (face-on): width from top to finish, and roundness from top to just after impact (least-squares circle fit).
+  let xmin = Infinity, xmax = -Infinity;
+  for (let i = top; i <= fin; i++) { xmin = Math.min(xmin, s.hx[i]); xmax = Math.max(xmax, s.hx[i]); }
+  m.circleWidth = Number.isFinite(xmax - xmin) ? (xmax - xmin) / s.S : null;
+  const fit = fitCircle(s, top, Math.min(fin, idxAt(s, T(impact) + 0.3)));
+  m.circleRound = fit ? fit.rms / fit.r : null;
+  m.circleRadius = fit ? fit.r / s.S : null;
 
   // 6-7. Stability from address to impact.
   let head = 0, hip = 0;
@@ -277,7 +315,7 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   const list = metricsFor(view);
   const grades = {};
   for (const { key } of list) grades[key] = grade(key, m[key], profile);
-  const order = list.map((x) => x.key);
+  const order = list.filter((x) => x.coach !== false).map((x) => x.key);
   const priority = order.find((k) => grades[k] === 'work') || order.find((k) => grades[k] === 'ok') || null;
   const warnings = [];
   if (!sw.addressFound) warnings.push('No still address position found before this swing; takeaway numbers are less reliable.');
@@ -358,9 +396,12 @@ export function cleanHands(frames) {
       let a = i - 1; while (a >= 0 && bad[a]) a--;
       let b = i + 1; while (b < rows.length && bad[b]) b++;
       if (a < 0 && b >= rows.length) continue;
-      const A = a >= 0 ? rows[a].lm[w] : rows[b].lm[w], B = b < rows.length ? rows[b].lm[w] : A;
       const f = a >= 0 && b < rows.length ? (i - a) / (b - a) : 0;
-      rows[i].lm[w] = { x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, visibility: 0.5, fixed: true };
+      for (const k of [w, w + 2, w + 4, w + 6]) { // the wrist, then that hand's pinky, index and thumb points
+        if (!rows[i].lm[k]) continue;
+        const A = a >= 0 ? rows[a].lm[k] : rows[b].lm[k], B = b < rows.length ? rows[b].lm[k] : A;
+        rows[i].lm[k] = { x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, visibility: 0.5, fixed: true };
+      }
       rows[i].handFixed = true; fixed++;
     }
   }
