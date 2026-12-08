@@ -54,15 +54,15 @@ export function makeSwing(o = {}) {
     const tE = { x: mE.x + nx * bk * bend, y: mE.y + ny * bk * bend };
     const lE = { x: (lS.x + lW.x) / 2, y: (lS.y + lW.y) / 2 };
     // Release: after the crossover the lead arm folds and the trail forearm rolls over it, so the elbows swap sides.
-    if (t > tCross) lE.x -= 0.16 * Math.min(1, (t - tCross) / 0.06);
+    if (t > tCross && !o.noElbowSwap) lE.x -= 0.16 * Math.min(1, (t - tCross) / 0.06);
     const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.9 }));
     const put = (i, p) => { lm[i] = { x: p.x, y: p.y, visibility: 0.95 }; };
     put(0, nose); put(11, lS); put(12, tS); put(13, lE); put(14, tE); put(15, lW); put(16, tW);
-    put(19, lW); put(20, tW); put(23, lH); put(24, tH);
+    put(17, lW); put(18, tW); put(19, lW); put(20, tW); put(23, lH); put(24, tH);
     put(25, { x: lH.x, y: 0.7 }); put(26, { x: tH.x, y: 0.7 }); put(27, { x: 0.56, y: 0.88 }); put(28, { x: 0.44, y: 0.88 });
     if (hand === 'L') for (let k = 0; k < 33; k++) lm[k] = { ...lm[k], x: 1 - lm[k].x };
     // A left-handed golfer's lead side is the body's right, so swap left/right landmark pairs.
-    if (hand === 'L') for (const [a, b] of [[11, 12], [13, 14], [15, 16], [19, 20], [23, 24], [25, 26], [27, 28]]) [lm[a], lm[b]] = [lm[b], lm[a]];
+    if (hand === 'L') for (const [a, b] of [[11, 12], [13, 14], [15, 16], [17, 18], [19, 20], [23, 24], [25, 26], [27, 28]]) [lm[a], lm[b]] = [lm[b], lm[a]];
     frames.push({ t, lm });
   }
   return { frames, times: { address: tAddr, top: tTop, impact: tImp, cross: tCross } };
@@ -96,7 +96,7 @@ export function makeBehindSwing(o = {}) {
     put(0, { x: 0.46, y: 0.24 });
     put(11, { x: 0.42 + shW / 2, y: 0.33 }); put(12, { x: 0.42 - shW / 2, y: 0.33 });
     put(13, { x: (0.43 + h.x) / 2, y: (0.33 + h.y) / 2 }); put(14, { x: (0.41 + h.x) / 2, y: (0.33 + h.y) / 2 });
-    put(15, { x: h.x + 0.005, y: h.y }); put(16, { x: h.x - 0.005, y: h.y + 0.01 }); put(19, lm[15]); put(20, lm[16]);
+    put(15, { x: h.x + 0.005, y: h.y }); put(16, { x: h.x - 0.005, y: h.y + 0.01 }); put(17, lm[15]); put(18, lm[16]); put(19, lm[15]); put(20, lm[16]);
     put(23, { x: hx + hipW / 2, y: 0.5 }); put(24, { x: hx - hipW / 2, y: 0.5 });
     put(25, { x: 0.45, y: 0.7 }); put(26, { x: 0.43, y: 0.7 }); put(27, { x: 0.42, y: 0.88 }); put(28, { x: 0.4, y: 0.88 });
     if (hand === 'L') for (let j = 0; j < 33; j++) lm[j] = { ...lm[j], x: 1 - lm[j].x };

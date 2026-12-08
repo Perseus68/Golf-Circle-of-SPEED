@@ -520,7 +520,7 @@ const EXPLAIN = {
   shoulderLoad: (v) => `Shoulder line at the top was ${r0(v * 100)}% of its width at address (smaller means a fuller turn).`,
   trailArmImpactDeg: (v) => `Trail elbow was at ${r0(v)}° just after impact (180° is straight).`,
   armsFirstMs: (v, m) => v >= 0 ? `Arms started down ${r0(v)} ms before the body unwound.` : `The ${m.hipLagMs < m.shoulderLagMs ? 'hips' : 'shoulders'} started unwinding ${r0(-v)} ms before the arms came down.`,
-  crossoverMs: (v) => v >= 0 ? `Trail elbow passed the lead elbow ${r0(v)} ms after impact.` : `Trail elbow passed the lead elbow ${r0(-v)} ms before impact.`,
+  crossoverMs: (v, m) => { const w = m && m.crossoverFrom === 'elbows' ? 'elbow' : 'hand'; return v >= 0 ? `Trail ${w} passed the lead ${w} ${r0(v)} ms after impact.` : `Trail ${w} passed the lead ${w} ${r0(-v)} ms before impact.`; },
   finishHigh: (v) => v >= 0 ? `After impact the hands' high point was ${r2(v)} torso lengths above the lead shoulder (the final finish can be lower).` : `After impact the hands never got above the lead shoulder (high point ${r2(-v)} torso lengths below it).`,
   headDrift: (v) => `Head moved ${r2(v)} torso lengths from address to impact.`,
   hipSway: (v) => `Hips slid ${r2(v)} torso lengths from address to impact.`,
@@ -534,7 +534,7 @@ function renderScore(sw) {
   const m = sw.metrics, g = sw.grades, METRICS = metricsFor(clip.view);
   $('#mets').innerHTML = METRICS.map(({ key, name, unit, cue }) => {
     const v = m[key], gr = g[key];
-    const why = v == null ? (key === 'crossoverMs' ? 'The trail elbow never passed the lead elbow on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
+    const why = v == null ? (key === 'crossoverMs' ? 'The trail hand never passed the lead hand on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
     return `<div class="met"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span></div><div class="v">${fmtVal(key, v)}<span class="note">${v == null ? '' : esc(unit)}</span></div><div class="c">${esc(why)} Target ${esc(targetText(key))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
