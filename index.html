@@ -107,7 +107,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
       <div id="review" class="sec hide" style="gap:8px">
         <div class="bar"><button id="rvBack" type="button" aria-label="Back one frame">◀ Frame</button><button id="rvPlay" class="pri" type="button">Play</button><button id="rvFwd" type="button" aria-label="Forward one frame">Frame ▶</button><label class="chk">Speed<select id="rvSpeed"><option value=".125">⅛×</option><option value=".25" selected>¼×</option><option value=".5">½×</option><option value="1">1×</option></select></label><span class="note" id="rvTime"></span></div>
         <div class="bar" id="phases"></div>
-        <div class="legend"><span><i style="background:var(--back)"></i>Backswing</span><span><i style="background:var(--down)"></i>Downswing</span><span><i style="background:var(--gold)"></i>Follow-through</span><span id="lgCross"><i style="background:#fff;outline:1px solid var(--line)"></i>Trail hand passes lead hand</span></div>
+        <div class="legend"><span><i style="background:var(--back)"></i>Backswing</span><span><i style="background:var(--down)"></i>Downswing</span><span><i style="background:var(--gold)"></i>Follow-through</span><span id="lgClub"><i style="background:#2f7bff"></i><i style="background:#ff2d2d"></i><i style="background:#ffe14d"></i>Clubhead: back, down, max speed</span><span id="lgCross"><i style="background:#fff;outline:1px solid var(--line)"></i>Trail hand passes lead hand</span></div>
         <button id="newClip" type="button" style="justify-self:start">Analyse another video</button>
       </div>
       <div class="note" id="vstatus" aria-live="polite"></div>
@@ -180,7 +180,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 </div></main>
 
 <script type="module">
-import { analyzeRun, setupCheck, metricsFor, PROFILE, targetText } from './swing.js';
+import { analyzeRun, setupCheck, metricsFor, PROFILE, targetText, clubMetrics } from './swing.js';
 import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
@@ -248,6 +248,46 @@ async function detectFps() {
   });
 }
 
+/* Clubhead: the small, fast-moving spot about a club length from the hands. Three-frame differencing (it moved into
+   this frame and out again in the next) isolates where the head was in the middle frame, so each result belongs to
+   the frame before the newest one. Works best with slow-motion video (120 or 240 fps). */
+const CW = 320, cc = document.createElement('canvas'), cctx = cc.getContext('2d', { willReadFrequently: true });
+const club = { g2: null, g1: null, p1: null, f1: null, last: null };
+function clubReset() { club.g2 = club.g1 = club.p1 = club.f1 = club.last = null }
+function clubStep(p, frame) { // p: pose of this frame, frame: its record. Sets .club on the previous frame.
+  const ch = Math.max(1, Math.round(CW * (vid.videoHeight || 9) / (vid.videoWidth || 16)));
+  if (cc.width !== CW || cc.height !== ch) { cc.width = CW; cc.height = ch }
+  cctx.drawImage(vid, 0, 0, CW, ch);
+  const d = cctx.getImageData(0, 0, CW, ch).data, g = new Uint8Array(CW * ch);
+  for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+  const { g2, g1, p1, f1 } = club;
+  if (g2 && g1 && p1 && f1) f1.club = clubFind(g2, g1, g, p1, CW, ch);
+  club.g2 = g1; club.g1 = g; club.p1 = p; club.f1 = frame;
+  if (!p) club.last = null;
+}
+function clubFind(a, b, c, p, W, H) {
+  const X = (q) => q.x * W, Y = (q) => q.y * H;
+  const hx = (X(p[15]) + X(p[16])) / 2, hy = (Y(p[15]) + Y(p[16])) / 2;
+  const T = Math.hypot((X(p[11]) + X(p[12]) - X(p[23]) - X(p[24])) / 2, (Y(p[11]) + Y(p[12]) - Y(p[23]) - Y(p[24])) / 2);
+  if (!(T > 4)) return null;
+  const rmin = 0.9 * T, rmax = 3.2 * T, body = [0, 11, 12, 13, 14, 23, 24, 25, 26, 27, 28].map((i) => [X(p[i]), Y(p[i])]), near = 0.3 * T;
+  const x0 = Math.max(0, hx - rmax | 0), x1 = Math.min(W - 1, hx + rmax | 0), y0 = Math.max(0, hy - rmax | 0), y1 = Math.min(H - 1, hy + rmax | 0);
+  const L = club.last, lim = 1.8 * T, TH = 22, hits = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const k = y * W + x;
+    if (Math.abs(b[k] - a[k]) < TH || Math.abs(c[k] - b[k]) < TH) continue;
+    const r = Math.hypot(x - hx, y - hy); if (r < rmin || r > rmax) continue;
+    if (L && Math.hypot(x - L[0], y - L[1]) > lim) continue;
+    if (body.some(([bx, by]) => Math.abs(bx - x) < near && Math.abs(by - y) < near)) continue;
+    hits.push([x, y, r]);
+  }
+  if (hits.length < 2) { club.last = null; return null }
+  const far = Math.max(...hits.map((h) => h[2])), sel = hits.filter((h) => h[2] >= far - 0.2 * T);
+  const cx = sel.reduce((s, h) => s + h[0], 0) / sel.length, cy = sel.reduce((s, h) => s + h[1], 0) / sel.length;
+  club.last = [cx, cy];
+  return { x: cx / W, y: cy / H };
+}
+
 /* Pick the golfer: the biggest body, staying with the same one from frame to frame. */
 const hipC = (p) => ({ x: (p[23].x + p[24].x) / 2, y: (p[23].y + p[24].y) / 2 });
 const bodyH = (p) => Math.abs((p[27].y + p[28].y) / 2 - p[0].y);
@@ -313,7 +353,7 @@ async function analyze(file, slowOverride, opts = {}) {
   if (total > 6000) { windows = windows.slice(0, Math.max(1, Math.floor(windows.length * 6000 / total))) }
   const runs = []; let done = 0;
   if (playThrough) {
-    const frames = []; prev = null; poseTs += 1000;
+    const frames = []; prev = null; poseTs += 1000; clubReset();
     await new Promise((resolve) => {
       let ended = false; const end = () => { if (ended) return; ended = true; clearTimeout(guard); resolve() };
       const guard = setTimeout(end, Math.max(10, dur) * 4000 + 15000);
@@ -321,7 +361,7 @@ async function analyze(file, slowOverride, opts = {}) {
       const cb = (now, md) => {
         poseTs += 50; const r = lm.detectForVideo(vid, poseTs); const p = pickPose(r.landmarks, prev); if (p) prev = p;
         const k = p ? p.map((q) => ({ x: q.x, y: q.y, visibility: q.visibility ?? 1 })) : null;
-        frames.push({ t: md.mediaTime / slow, vt: md.mediaTime, lm: k });
+        const f = { t: md.mediaTime / slow, vt: md.mediaTime, lm: k }; frames.push(f); clubStep(k, f);
         if (frames.length % 10 === 0) { $('#prog i').style.width = Math.min(95, md.mediaTime / Math.max(dur, .1) * 100) + '%'; status(`Tracking the recording: ${Math.round(md.mediaTime)} of ${Math.round(dur)} s…`); drawFrame(k) }
         if (!ended) vid.requestVideoFrameCallback(cb);
       };
@@ -334,10 +374,10 @@ async function analyze(file, slowOverride, opts = {}) {
     if (span > 0) fpsA = (frames.length - 1) / span;
   }
   for (const [a, b] of playThrough ? [] : windows) {
-    const frames = []; prev = null; poseTs += 1000;
+    const frames = []; prev = null; poseTs += 1000; clubReset();
     for (let vt = a; vt <= b; vt += 1 / fpsA) {
       const p = await sampleAt(vt + .5 / fileFps);
-      frames.push({ t: vt / slow, vt, lm: p });
+      const f = { t: vt / slow, vt, lm: p }; frames.push(f); clubStep(p, f);
       if (++done % 10 === 0) { $('#prog i').style.width = (30 * (dur / slow > 8) + done / total * (100 - 30 * (dur / slow > 8))) + '%'; status(`Tracking your swing: frame ${done} of ${total}…`); drawFrame(p) }
     }
     const res = analyzeRun(frames, { hand, view });
@@ -364,6 +404,7 @@ async function analyze(file, slowOverride, opts = {}) {
 
 function selectSwing(i) {
   cur = clip.swings[i]; keyframes = null;
+  if (!cur.club) { const S = cur.run.s?.S || 0.25; cur.club = clubMetrics(cur.run.rows, cur.idx, { hand: clip.hand, view: clip.view, S }) }
   $$('#swingPick button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.sw === i));
   renderScore(cur);
   const rows = cur.run.rows, ix = cur.idx;
@@ -406,7 +447,7 @@ function renderScore(sw) {
     return `<div class="met"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span></div><div class="v">${fmtVal(key, v)}<span class="note">${v == null ? '' : esc(unit)}</span></div><div class="c">${esc(why)} Target ${esc(targetText(key))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
-  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
+  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${clubFacts(sw)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
   $('#scoreCard').classList.remove('hide');
   const p = sw.priority, pm = METRICS.find((x) => x.key === p);
   const el = $('#prio'); el.classList.remove('hide');
@@ -417,6 +458,15 @@ function renderScore(sw) {
   if (sw.warnings.length) { $('#setupNotes').innerHTML = [...clip.notes, ...sw.warnings].map((n) => `<div class="warn">${esc(n)}</div>`).join(''); $('#setupNotes').classList.remove('hide') }
   $('#finding').textContent = p ? `Work on: ${pm.name.toLowerCase()}` : 'Arms-led swing on model';
   kpis(sw);
+}
+function clubFacts(sw) {
+  const C = sw.club; $('#lgClub')?.classList.toggle('hide', !C?.ok);
+  if (!C?.ok) return `<span>Clubhead <b>not tracked</b> <span class="note">(needs slow motion and a plain background)</span></span>`;
+  const h = +settings.height, mph = h && C.maxSpeed ? C.maxSpeed * .28 * h / 100 * 2.237 : null;
+  const sp = mph ? r0(mph) + ' mph' : r0(C.maxSpeed * 10) / 10 + ' torso/s';
+  const when = C.maxMs == null ? '–' : Math.abs(C.maxMs) < 10 ? 'at impact' : C.maxMs > 0 ? `${r0(C.maxMs)} ms after impact` : `${r0(-C.maxMs)} ms before impact`;
+  const path = clip.view === 'behind' ? `<span>Clubhead path <b>${C.pathDeg == null ? '–' : r0(C.pathDeg) + '° out'}</b> <span class="note">${C.pathDeg == null ? '' : C.pathDeg >= 30 && C.pathDeg <= 60 ? '(on model, about 45°)' : C.pathDeg < 30 ? '(model is about 45° out; this is flatter or across)' : '(steeper out than the model)'}</span></span>` : '';
+  return `<span>Max clubhead speed <b>${sp}</b> <span class="note">(rough, from video)</span></span><span>Fastest point <b>${when}</b></span>${path}`;
 }
 function kpis(sw) {
   const METRICS = metricsFor(clip?.view), m = sw?.metrics, good = sw ? Object.values(sw.grades).filter((x) => x === 'good').length : null;
@@ -435,6 +485,13 @@ function drawFrame(lm) {
     const rows = cur.run.rows, ix = cur.idx;
     const seg = (a, b, col) => { octx.strokeStyle = col; octx.lineWidth = 3 * d; octx.beginPath(); for (let i = a; i <= b; i++) { const q = rows[i].lm, [x, y] = P({ x: (q[15].x + q[16].x) / 2, y: (q[15].y + q[16].y) / 2 }); i === a ? octx.moveTo(x, y) : octx.lineTo(x, y) } octx.stroke() };
     seg(ix.addr, ix.top, '#4fb3e8'); seg(ix.top, ix.impact, '#ff7a1a'); seg(ix.impact, ix.fin, '#f2b705');
+    const C = cur.club;
+    if (C?.ok) { // clubhead path: blue backswing, red downswing, yellow around the fastest point
+      const cp = (i) => { const q = C.pts[i]; return q && P({ x: clip.hand === 'L' ? 1 - q.x : q.x, y: q.y }) };
+      const cseg = (a, b, col, wd) => { octx.strokeStyle = col; octx.lineWidth = wd * d; octx.beginPath(); let on = false; for (let i = Math.max(0, a); i <= Math.min(b, C.pts.length - 1); i++) { const q = cp(i); if (!q) { on = false; continue } on ? octx.lineTo(q[0], q[1]) : octx.moveTo(q[0], q[1]); on = true } octx.stroke() };
+      cseg(ix.addr, ix.top, '#2f7bff', 3.5); cseg(ix.top, ix.fin, '#ff2d2d', 3.5);
+      if (C.maxI >= 0) { cseg(C.maxI - 3, C.maxI + 3, '#ffe14d', 6); const q = cp(C.maxI); if (q) { octx.fillStyle = '#ffe14d'; octx.beginPath(); octx.arc(q[0], q[1], 6 * d, 0, 7); octx.fill() } }
+    }
     if (ix.cross >= 0 && clip.view === 'front') { const q = rows[ix.cross].lm, [x, y] = P(q[ix.cross >= 0 ? (clip.hand === 'L' ? 15 : 16) : 16]); octx.fillStyle = '#fff'; octx.beginPath(); octx.arc(x, y, 6 * d, 0, 7); octx.fill() }
   }
   if (!lm) return;
