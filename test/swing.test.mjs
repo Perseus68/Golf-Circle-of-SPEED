@@ -159,3 +159,15 @@ test('camera view is detected from the clip', async () => {
   assert.equal(b.view, 'behind', String(b.w));
   assert.equal(detectView(makeSwing({ hand: 'L' }).frames, 'L').view, 'front');
 });
+
+test('a wrist that jumps to the feet is caught and filled in', () => {
+  const clean = one({}).r.swings[0].metrics;
+  const { frames } = makeSwing({});
+  const imp = frames.length >> 1;
+  for (const k of [imp - 40, imp - 20, imp - 5, imp + 10]) { const l = frames[k].lm; l[16] = { x: l[28].x, y: l[28].y, visibility: 0.9 }; l[15] = { x: l[27].x, y: l[27].y, visibility: 0.9 } }
+  const sw = analyzeRun(frames, { hand: 'R' }).swings[0];
+  assert.equal(frames.filter((f) => f.handFixed).length, 4);
+  assert.ok(frames.every((f) => !f.lm || f.lm[16].y < f.lm[26].y));
+  assert.ok(Math.abs(sw.metrics.peakHandSpeed - clean.peakHandSpeed) < 0.15 * clean.peakHandSpeed, `${sw.metrics.peakHandSpeed} vs ${clean.peakHandSpeed}`);
+  assert.equal(sw.grades.takeawayDeg, one({}).r.swings[0].grades.takeawayDeg);
+});

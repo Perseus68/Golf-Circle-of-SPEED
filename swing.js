@@ -324,11 +324,58 @@ export function detectView(frames, hand = 'R') {
   return { view: w >= 0.6 ? 'front' : w <= 0.4 ? 'behind' : null, w };
 }
 
+/**
+ * Pose trackers sometimes put a wrist on the feet or ankles for a few frames (fast hands blur). In a golf swing the
+ * hands never go below the knees, and they don't jump a long way for one frame and back, so such points are replaced by
+ * a straight line between the good points on either side. Changes frames in place; returns how many points were fixed.
+ */
+export function cleanHands(frames) {
+  const rows = frames.filter((f) => f.lm);
+  let fixed = 0;
+  for (const w of [15, 16]) {
+    const bad = rows.map((f) => {
+      const l = f.lm, q = l[w];
+      if ((q.visibility ?? 1) < 0.2) return true;
+      const knee = Math.max(l[25].y, l[26].y), hip = (l[23].y + l[24].y) / 2;
+      return q.y > knee + 0.25 * Math.abs(knee - hip);
+    });
+    const torso = (l) => Math.hypot((l[11].x + l[12].x - l[23].x - l[24].x) / 2, (l[11].y + l[12].y - l[23].y - l[24].y) / 2) || 0.2;
+    for (let i = 0; i < rows.length; i++) { // one- or two-frame spikes away from both neighbours
+      if (bad[i]) continue;
+      let a = i - 1; while (a >= 0 && bad[a]) a--;
+      let b = i + 1; while (b < rows.length && bad[b]) b++;
+      if (a < 0 || b >= rows.length || b - a > 4) continue;
+      const P = (k) => rows[k].lm[w], T = torso(rows[i].lm);
+      const mx = (P(a).x + P(b).x) / 2, my = (P(a).y + P(b).y) / 2;
+      if (Math.hypot(P(i).x - mx, P(i).y - my) > 1.2 * T && Math.hypot(P(a).x - P(b).x, P(a).y - P(b).y) < 0.8 * T) bad[i] = true;
+    }
+    for (let i = 0; i < rows.length; i++) {
+      if (!bad[i]) continue;
+      let a = i - 1; while (a >= 0 && bad[a]) a--;
+      let b = i + 1; while (b < rows.length && bad[b]) b++;
+      if (a < 0 && b >= rows.length) continue;
+      const A = a >= 0 ? rows[a].lm[w] : rows[b].lm[w], B = b < rows.length ? rows[b].lm[w] : A;
+      const f = a >= 0 && b < rows.length ? (i - a) / (b - a) : 0;
+      rows[i].lm[w] = { x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, visibility: 0.5, fixed: true };
+      rows[i].handFixed = true; fixed++;
+    }
+  }
+  return fixed;
+}
+
 /** Full analysis of one continuous run of frames. */
 export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'front' } = {}) {
+  cleanHands(frames);
   const s = series(frames, hand);
   if (!s) return { s: null, swings: [] };
-  return { s, swings: findSwings(s, profile).map((sw) => measure(s, sw, profile, view)) };
+  const rows = frames.filter((f) => f.lm);
+  return { s, swings: findSwings(s, profile).map((sw) => {
+    const r = measure(s, sw, profile, view);
+    let n = 0; for (let i = sw.addr; i <= sw.fin; i++) if (rows[i]?.handFixed) n++;
+    r.handFixes = n;
+    if (n > 0.15 * (sw.fin - sw.addr + 1)) r.warnings.push(`The tracker lost your hands in ${n} frames of this swing (for example on the feet), and the app filled those in. Numbers may be less accurate; a plainer background and brighter light help.`);
+    return r;
+  }) };
 }
 
 /**
