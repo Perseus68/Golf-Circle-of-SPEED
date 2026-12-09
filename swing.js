@@ -34,7 +34,7 @@ export const PROFILE = {
   shoulderOpen:  { good: 0.15, ok: 0.30, better: 'low' }, // shoulders opened at impact vs address, torso lengths
   hipOpen:       { good: 0.25, ok: 0.40, better: 'low' }, // hips opened at impact vs address
   ballPos:       { good: [-0.15, 1.0], ok: [-0.3, 1.25], better: 'range' }, // clubhead at address: 0 = middle of the stance, 1 = under the lead shoulder (driver: middle to just inside the lead shoulder)
-  earlyExt:      { good: 0.13, ok: 0.15, better: 'low' }, // set from the user's clips: good form 0.07 and 0.12, hips shooting out 0.16 // hips moved toward the ball, address to impact
+  earlyExt:      { good: 0.13, ok: 0.13, better: 'low' }, // hips moved toward the ball, address to impact. No 'close' band: any shooting out is a fault (user). User's clips: good form 0.07 and 0.12, hips shooting out 0.16
   trailHipBack:  { good: 0.03, ok: -0.05, better: 'high' }, // behind: trail hip moved away from the ball, address to top. First guess
   trailHipBall:  { good: 0.08, ok: 0.15, better: 'low' }, // behind: trail hip moved toward the ball, address to impact. First guess
   trailHipTop:   { good: 0.03, ok: -0.05, better: 'high' }, // face-on: trail hip moved toward the target, address to top (an early sway away is allowed). First guess

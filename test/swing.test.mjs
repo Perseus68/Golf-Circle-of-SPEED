@@ -213,3 +213,11 @@ test('trail hip readings are measured, scored only, and never become the priorit
   assert.ok(Number.isFinite(m.trailHipTop));
   assert.notEqual(r.swings[0].priority, 'trailHipTop');
 });
+
+test('any hips shooting out past the target is a warning and flags over the top', async () => {
+  const { PROFILE } = await import('../swing.js');
+  const { sliceCheck } = await import('../playbook.js');
+  assert.equal(PROFILE.earlyExt.ok, PROFILE.earlyExt.good); // no 'close' band
+  assert.ok(sliceCheck({ earlyExt: 0.16 }, { earlyExt: 'work' }).some((c) => /Hips shoot/.test(c.name)));
+  assert.ok(!sliceCheck({ earlyExt: 0.07 }, { earlyExt: 'good' }).some((c) => /Hips shoot/.test(c.name)));
+});

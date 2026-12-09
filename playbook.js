@@ -115,7 +115,7 @@ export const PLAYBOOK = {
     feel: 'The hips are patient; the trail hand pushing through turns the body.',
   },
   earlyExt: {
-    fault: 'The hips push toward the ball before impact, leaving no room for the arms to swing out.',
+    fault: 'The hips shoot toward the ball before impact: the body spins up or down and the arms have no room, the main reason for coming over the top.',
     drill: 'Chair behind: set a chair touching your seat at address and keep contact with it through impact. 10 swings.',
     feel: 'The seat stays back so the arms have room to swing out.',
   },
@@ -131,6 +131,8 @@ export const SLICE_CAUSES = [
     test: (m, g) => g.hipOpen === 'work' || (g.armsFirstMs === 'work' && m.hipLagMs < m.shoulderLagMs) },
   { name: 'The body pulls the club across from outside (over the top)', source: 'course', keys: ['insideDrop', 'pathOutDeg', 'shoulderOpen'],
     test: (m, g) => g.insideDrop === 'work' || g.pathOutDeg === 'work' || g.shoulderOpen === 'work' },
+  { name: 'Hips shoot toward the ball: the body spins up or down and the arms have no room, so they come over the top', source: 'notes', keys: ['earlyExt'],
+    test: (m, g) => g.earlyExt === 'work' },
   { name: 'Ball too far forward for the driver: it should sit between the middle of the stance and just inside the lead shoulder', source: 'notes', keys: ['ballPos'],
     test: (m, g) => g.ballPos === 'work' && m.ballPos > 0 },
 ];
