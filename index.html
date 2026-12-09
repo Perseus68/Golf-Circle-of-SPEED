@@ -646,17 +646,70 @@ const BONES = [[11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 
 function sizeOverlay() { ov.width = ov.clientWidth * devicePixelRatio; ov.height = ov.clientHeight * devicePixelRatio }
 function box() { const bw = ov.width, bh = ov.height, vr = (vid.videoWidth || 16) / (vid.videoHeight || 9), cr = bw / bh; let w = bw, hh = bh, ox = 0, oy = 0; if (vr > cr) { hh = bw / vr; oy = (bh - hh) / 2 } else { w = bh * vr; ox = (bw - w) / 2 } return { w, hh, ox, oy } }
 function frameAt(vt) { const f = clip?.all || []; let lo = 0, hi = f.length - 1; if (hi < 0) return null; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (f[m].vt <= vt + 1e-6) lo = m; else hi = m - 1 } return f[lo] }
+/* Display smoothing for the traces (drawing only; no measurement uses it). A running median removes single-frame
+   spikes, then a Gaussian blur rounds the steps. Both work in real frames: a screen recording of slowed video repeats
+   each frame k times, so the windows grow with k. Gaps (null) are kept as gaps. */
+function smoothTrace(pts, k) {
+  const n = pts.length, med = new Array(n), out = new Array(n), h = Math.max(1, Math.round(k)), sg = 2 * h, R = Math.ceil(2.5 * sg);
+  for (let i = 0; i < n; i++) {
+    if (!pts[i]) { med[i] = null; continue }
+    const xs = [], ys = []; for (let j = i - h; j <= i + h; j++) if (pts[j]) { xs.push(pts[j].x); ys.push(pts[j].y) }
+    xs.sort((a, b) => a - b); ys.sort((a, b) => a - b); med[i] = { x: xs[xs.length >> 1], y: ys[ys.length >> 1] };
+  }
+  for (let i = 0; i < n; i++) {
+    if (!med[i]) { out[i] = null; continue }
+    let sx = 0, sy = 0, sw = 0;
+    for (const dir of [-1, 1]) for (let j = dir < 0 ? i : i + 1; Math.abs(j - i) <= R && j >= 0 && j < n && med[j]; j += dir) { const w = Math.exp(-((j - i) ** 2) / (2 * sg * sg)); sx += w * med[j].x; sy += w * med[j].y; sw += w }
+    out[i] = { x: sx / sw, y: sy / sw };
+  }
+  return out;
+}
+/* Clubhead trace for display: the club turns one way round the hands from address to the top, and the other way from
+   the top to the finish. So take each point's angle round the (raw) hands, force it to keep turning the same way in each
+   phase (isotonic fit, which removes the out-and-back spikes), blur it, keep the club length fixed, and hang it off the
+   smoothed hands. ar = width/height of the video, so angles are measured in square pixels. */
+function smoothClub(pts, rows, ix, hands, k, ar) {
+  const n = pts.length, th = new Array(n).fill(null), rr = [];
+  let prev = null;
+  for (let i = 0; i < n; i++) {
+    const q = pts[i], l = rows[i]?.lm; if (!q || !l) continue;
+    const dx = (q.x - (l[15].x + l[16].x) / 2) * ar, dy = q.y - (l[15].y + l[16].y) / 2;
+    let a = Math.atan2(dy, dx); if (prev != null) a += 2 * Math.PI * Math.round((prev - a) / (2 * Math.PI));
+    th[i] = prev = a; rr.push(Math.hypot(dx, dy));
+  }
+  if (rr.length < 5) return smoothTrace(pts, k);
+  rr.sort((a, b) => a - b); const R = rr[rr.length >> 1];
+  const iso = (a, b) => { // pool-adjacent-violators on th[a..b], increasing if sign > 0
+    const idx = []; for (let i = a; i <= b; i++) if (th[i] != null) idx.push(i); if (idx.length < 3) return;
+    const sgn = Math.sign(th[idx[idx.length - 1]] - th[idx[0]]) || 1, bl = [];
+    for (const i of idx) { bl.push({ v: sgn * th[i], w: 1, ids: [i] }); while (bl.length > 1 && bl[bl.length - 2].v > bl[bl.length - 1].v) { const y = bl.pop(), x = bl.pop(); bl.push({ v: (x.v * x.w + y.v * y.w) / (x.w + y.w), w: x.w + y.w, ids: x.ids.concat(y.ids) }) } }
+    for (const b2 of bl) for (const i of b2.ids) th[i] = sgn * b2.v;
+  };
+  iso(Math.max(0, ix.addr), ix.top); iso(ix.top, Math.min(n - 1, ix.fin));
+  const sm = smoothTrace(th.map((v) => v == null ? null : { x: v, y: 0 }), k);
+  const out = sm.map((v, i) => v && hands[i] ? { x: hands[i].x + R * Math.cos(v.x) / ar, y: hands[i].y + R * Math.sin(v.x) } : null);
+  for (let i = 0; i < n;) { if (!out[i]) { i++; continue } let j = i; while (j < n && out[j]) j++; if (j - i < 6 * k) for (let m = i; m < j; m++) out[m] = null; i = j } // drop scraps
+  return out;
+}
+function curveThrough(ctx, q) { // smooth curve through screen points (midpoint quadratic curves)
+  if (q.length < 2) return; ctx.moveTo(q[0][0], q[0][1]);
+  for (let i = 1; i < q.length - 1; i++) ctx.quadraticCurveTo(q[i][0], q[i][1], (q[i][0] + q[i + 1][0]) / 2, (q[i][1] + q[i + 1][1]) / 2);
+  ctx.lineTo(q[q.length - 1][0], q[q.length - 1][1]);
+}
 function drawFrame(lm) {
   octx.clearRect(0, 0, ov.width, ov.height);
   const { w, hh, ox, oy } = box(), P = (q) => [ox + q.x * w, oy + q.y * hh], d = devicePixelRatio;
   if (cur) { // hand path of the selected swing, coloured by phase
     const rows = cur.run.rows, ix = cur.idx;
-    const seg = (a, b, col) => { octx.strokeStyle = col; octx.lineWidth = 3 * d; octx.beginPath(); for (let i = a; i <= b; i++) { const q = rows[i].lm, [x, y] = P({ x: (q[15].x + q[16].x) / 2, y: (q[15].y + q[16].y) / 2 }); i === a ? octx.moveTo(x, y) : octx.lineTo(x, y) } octx.stroke() };
+    if (!cur.smooth) { const k = rows.length / Math.max(1, rows.filter((r) => !r.dup).length); cur.smooth = { k, hands: smoothTrace(rows.map((r) => r.lm && { x: (r.lm[15].x + r.lm[16].x) / 2, y: (r.lm[15].y + r.lm[16].y) / 2 }), k) } }
+    const HS = cur.smooth.hands;
+    const seg = (a, b, col) => { octx.strokeStyle = col; octx.lineWidth = 3 * d; octx.lineJoin = octx.lineCap = 'round'; octx.beginPath(); const q = []; for (let i = a; i <= b; i++) if (HS[i]) q.push(P(HS[i])); curveThrough(octx, q); octx.stroke() };
     seg(ix.addr, ix.top, '#4fb3e8'); seg(ix.top, ix.impact, '#ff7a1a'); seg(ix.impact, ix.fin, '#f2b705');
     const C = cur.club;
     if (C?.ok) { // clubhead path: blue backswing, red downswing, yellow around the fastest point
-      const cp = (i) => { const q = C.pts[i]; return q && P({ x: clip.hand === 'L' ? 1 - q.x : q.x, y: q.y }) };
-      const cseg = (a, b, col, wd) => { octx.strokeStyle = col; octx.lineWidth = wd * d; octx.beginPath(); let on = false; for (let i = Math.max(0, a); i <= Math.min(b, C.pts.length - 1); i++) { const q = cp(i); if (!q) { on = false; continue } on ? octx.lineTo(q[0], q[1]) : octx.moveTo(q[0], q[1]); on = true } octx.stroke() };
+      if (!cur.smooth.club) cur.smooth.club = smoothClub(C.pts, rows, ix, HS, cur.smooth.k, (vid.videoWidth || 16) / (vid.videoHeight || 9));
+      const CS = cur.smooth.club, cp = (i) => { const q = CS[i]; return q && P({ x: clip.hand === 'L' ? 1 - q.x : q.x, y: q.y }) };
+      const cseg = (a, b, col, wd) => { octx.strokeStyle = col; octx.lineWidth = wd * d; octx.lineJoin = octx.lineCap = 'round'; octx.beginPath(); let q = []; for (let i = Math.max(0, a); i <= Math.min(b, CS.length - 1); i++) { const p = cp(i); if (!p) { curveThrough(octx, q); q = []; continue } q.push(p) } curveThrough(octx, q); octx.stroke() };
       cseg(ix.addr, ix.top, '#2f7bff', 3.5); cseg(ix.top, ix.fin, '#ff2d2d', 3.5);
       if (C.maxI >= 0) { cseg(C.maxI - 3, C.maxI + 3, '#ffe14d', 6); const q = cp(C.maxI); if (q) { octx.fillStyle = '#ffe14d'; octx.beginPath(); octx.arc(q[0], q[1], 6 * d, 0, 7); octx.fill() } }
     }
