@@ -206,3 +206,10 @@ test('clubhead tracer is not shown from behind (it locks onto grass and legs the
   assert.equal(c.ok, false);
   assert.equal(c.reason, 'behind');
 });
+
+test('trail hip readings are measured, scored only, and never become the priority', () => {
+  const { r } = one({});
+  const m = r.swings[0].metrics;
+  assert.ok(Number.isFinite(m.trailHipTop));
+  assert.notEqual(r.swings[0].priority, 'trailHipTop');
+});

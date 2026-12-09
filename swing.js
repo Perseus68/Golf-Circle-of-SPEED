@@ -35,6 +35,9 @@ export const PROFILE = {
   hipOpen:       { good: 0.25, ok: 0.40, better: 'low' }, // hips opened at impact vs address
   ballPos:       { good: [-0.15, 1.0], ok: [-0.3, 1.25], better: 'range' }, // clubhead at address: 0 = middle of the stance, 1 = under the lead shoulder (driver: middle to just inside the lead shoulder)
   earlyExt:      { good: 0.10, ok: 0.20, better: 'low' }, // hips moved toward the ball, address to impact
+  trailHipBack:  { good: 0.03, ok: -0.05, better: 'high' }, // behind: trail hip moved away from the ball, address to top. First guess
+  trailHipBall:  { good: 0.08, ok: 0.15, better: 'low' }, // behind: trail hip moved toward the ball, address to impact. First guess
+  trailHipTop:   { good: 0.03, ok: -0.05, better: 'high' }, // face-on: trail hip moved toward the target, address to top (an early sway away is allowed). First guess
   // Detection settings
   minPeakSpeed: 6,    // torso lengths per second: slower hand peaks are not counted as swings
   stillSpeed: 1.0,    // below this the hands count as still (address)
@@ -66,6 +69,8 @@ export const METRICS_FRONT = [
     cue: 'Face-on, how close the hand path from the top through impact is to a true circle (an estimate, scored only).' },
   { key: 'hipSway',       name: 'Hips stay centred', unit: ' torso lengths',
     cue: 'Hips turn in place rather than sliding toward or away from the target.' },
+  { key: 'trailHipTop', name: 'Trail hip turns toward the target by the top', unit: ' torso lengths', coach: false,
+    cue: 'Face-on, the trail hip may sway away a little at the start, but by the top it has turned back toward the target (scored only).' },
 ];
 
 export const METRICS_BEHIND = [
@@ -79,6 +84,10 @@ export const METRICS_BEHIND = [
     cue: 'Hips turn but do not over-rotate before the arms arrive.' },
   { key: 'earlyExt', name: 'Hips stay back', unit: ' torso lengths',
     cue: 'Hips stay back instead of thrusting toward the ball, so the arms have room to swing out.' },
+  { key: 'trailHipBack', name: 'Trail hip moves back in the backswing', unit: ' torso lengths', coach: false,
+    cue: 'From behind, the trail hip moves back, away from the ball, on the way to the top (scored only).' },
+  { key: 'trailHipBall', name: 'Trail hip stays off the ball at impact', unit: ' torso lengths', coach: false,
+    cue: 'From behind, the trail hip does not move toward the ball by impact; the circle of speed keeps it back (scored only).' },
   { key: 'headDrift', name: 'Head stays steady', unit: ' torso lengths',
     cue: 'The body stabilises: head stays in place while the arms swing.' },
 ];
@@ -144,7 +153,7 @@ export function series(frames, hand = 'R') {
     lWx: pick((p) => p.lW.x), lWy: pick((p) => p.lW.y),
     tWx: pick((p) => p.tW.x), tWy: pick((p) => p.tW.y),
     noseX: pick((p) => p.nose.x), noseY: pick((p) => p.nose.y),
-    hipX: pick((p) => p.hipM.x), hipY: pick((p) => p.hipM.y),
+    hipX: pick((p) => p.hipM.x), hipY: pick((p) => p.hipM.y), tHipX: pick((p) => p.tH.x),
     shW: pick((p) => Math.abs(p.lS.x - p.tS.x)), hipW: pick((p) => Math.abs(p.lH.x - p.tH.x)),
     elbow: pick((p) => angleAt(p.tS, p.tE, p.tW)), leadElbow: pick((p) => angleAt(p.lS, p.lE, p.lW)),
     lHx: pick((p) => p.lHd.x), tHx: pick((p) => p.tHd.x),
@@ -329,6 +338,7 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   }
   m.headDrift = head;
   m.hipSway = hip;
+  m.trailHipTop = (s.tHipX[top] - s.tHipX[addr]) / s.S; // face-on: + = toward the target
 
   // Speed and tempo (reported, not graded).
   m.peakHandSpeed = Math.max(...s.v.slice(top, fin + 1));
@@ -366,6 +376,8 @@ function measureBehind(s, sw, m) {
   let ext = 0;
   for (let i = addr; i <= impact; i++) ext = Math.max(ext, (s.hipX[i] - s.hipX[addr]) / s.S);
   m.earlyExt = ext;
+  m.trailHipBack = (s.tHipX[addr] - s.tHipX[top]) / s.S; // + = away from the ball
+  m.trailHipBall = (s.tHipX[impact] - s.tHipX[addr]) / s.S; // + = toward the ball
 }
 
 /** Check that the camera setup suits the chosen view. */
