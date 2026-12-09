@@ -297,3 +297,16 @@ test('one grip: both hands lost for a big share of the swing still lowers confid
   assert.ok(sw.confidence.level < 4, sw.confidence.reasons.join(' | '));
   assert.ok(sw.confidence.reasons.some((r) => /both hands/.test(r)));
 });
+
+test('index.html loads swing.js and playbook.js with the same version tag (no mixed cached code)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const v = [...html.matchAll(/from '\.\/(swing|playbook)\.js\?v=(\w+)'/g)].map((m) => m[2]);
+  assert.equal(v.length, 2); assert.equal(v[0], v[1]);
+});
+
+test('slice check: trail hip moving toward the ball by impact is a behind-view slice cause', async () => {
+  const { sliceCheck } = await import('../playbook.js');
+  assert.ok(sliceCheck({ trailHipBall: 0.15 }, { trailHipBall: 'work' }).some((c) => /Trail hip moves toward the ball/.test(c.name)));
+  assert.ok(!sliceCheck({ trailHipBall: 0.02 }, { trailHipBall: 'good' }).some((c) => /Trail hip moves toward the ball/.test(c.name)));
+});
