@@ -114,6 +114,11 @@ export const PLAYBOOK = {
     drill: 'Let the trail hand turn you: narrow stance, push through with the trail hand and let it turn the body, with no effort to turn the hips. 15 balls.',
     feel: 'The hips are patient; the trail hand pushing through turns the body.',
   },
+  trailHipBack: {
+    fault: 'The trail hip does not clear back in the backswing, so there is no post to turn around. Usually the arms lifted instead of the hands going in and low on the J.',
+    drill: 'Low-and-back rehearsal: put a second ball 30 cm behind the clubhead and push it back along the ground with the club before the hands are allowed to rise. 10 slow reps, then 5 balls.',
+    feel: 'Hands in and low on the J; the trail hip moves back out of the way and becomes the post.',
+  },
   earlyExt: {
     fault: 'The hips shoot toward the ball before impact: the body spins up or down and the arms have no room, the main reason for coming over the top.',
     drill: 'Chair behind: set a chair touching your seat at address and keep contact with it through impact. 10 swings.',
