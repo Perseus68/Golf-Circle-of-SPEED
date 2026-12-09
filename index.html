@@ -502,11 +502,11 @@ async function analyzeInner(file, slowOverride, opts) {
       const f = { t: vt / slow, vt, lm: p }; frames.push(f); clubStep(p, f);
       if (++done % 10 === 0) { $('#prog i').style.width = (30 * (dur / slow > 8) + done / totalN * (100 - 30 * (dur / slow > 8))) + '%'; status(`Tracking your swing: frame ${done} of ${totalN}…`); drawFrame(p) }
     }
-    const res = analyzeRun(frames, { hand, view });
+    const res = analyzeRun(frames, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1) });
     runs.push({ frames, rows: frames.filter((f) => f.lm), ...res });
   }
   let speedNote = '';
-  const analyseAll = (sl) => runs.forEach((run) => { run.frames.forEach((f) => { f.t = f.vt / sl }); Object.assign(run, analyzeRun(run.frames, { hand, view })); run.rows = run.frames.filter((f) => f.lm) });
+  const analyseAll = (sl) => runs.forEach((run) => { run.frames.forEach((f) => { f.t = f.vt / sl }); Object.assign(run, analyzeRun(run.frames, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1) })); run.rows = run.frames.filter((f) => f.lm) });
   analyseAll(slow);
   if (!runs.some((r) => r.swings.length)) { // maybe the video is slowed down and the speed setting is wrong
     for (const sl of [2, 4, 8].filter((x) => x !== slow)) { analyseAll(sl); if (runs.some((r) => r.swings.length)) { speedNote = `No swing was found at the Video speed you chose, but one fits a video slowed ${sl}×. Set Video speed to match so the tempo numbers are right.`; slow = sl; break } }
@@ -548,7 +548,7 @@ $('#viewAsk').addEventListener('click', (e) => {
   const b = e.target.closest('[data-v]'); if (!b || !clip) return;
   const v = b.dataset.v; settings.view = v; $('#view').value = v; localStorage.setItem(SKEY, JSON.stringify(settings)); tip();
   if (v === clip.view) { $('#viewAsk').classList.add('hide'); return }
-  clip.runs.forEach((run) => { Object.assign(run, analyzeRun(run.frames, { hand: clip.hand, view: v })); run.rows = run.frames.filter((f) => f.lm) });
+  clip.runs.forEach((run) => { Object.assign(run, analyzeRun(run.frames, { hand: clip.hand, view: v, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1) })); run.rows = run.frames.filter((f) => f.lm) });
   showResults(clip.runs, { ...clip, view: v });
   if (!$('#viewAsk').classList.contains('hide') && clip.view === v) $('#viewAsk').classList.add('hide');
 });
@@ -597,17 +597,21 @@ const EXPLAIN = {
   trailHipBall: (v) => `By impact the trail hip moved ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'toward' : 'away from'} the ball. Reads best with the camera straight down the line.`,
   trailHipTop: (v) => `At the top the trail hip sits ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'toward' : 'away from'} the target compared with address.`,
 };
+// Real units: torso lengths -> inches or cm from the golfer's height (see perHeight in swing.js). null without a height.
+const lenUnits = (m) => { const h = +settings.height; if (!h || !m?.perHeight) return null; const inch = settings.hunit === 'in'; return { k: m.perHeight * (inch ? h / 2.54 : h), u: inch ? 'in' : 'cm' } };
+const toReal = (txt, U) => U ? String(txt).replace(/(-?\d+(?:\.\d+)?) torso lengths/g, (_, n) => `${Math.round(+n * U.k * 10) / 10} ${U.u}`) : txt;
 function renderScore(sw) {
-  const m = sw.metrics, g = sw.grades, METRICS = metricsFor(clip.view);
+  const m = sw.metrics, g = sw.grades, METRICS = metricsFor(clip.view), U = lenUnits(m);
   const C = sw.confidence;
-  const confBox = C ? `<div class="met"><div><b>Confidence: ${esc(C.name)}</b></div><div class="c">${C.reasons.length ? esc(C.reasons.join(' ')) : 'The tracker saw the whole swing clearly.'}${C.level <= 2 ? ' Grey or blank rows are not graded.' : ''}</div></div>` : '';
+  const confBox = C ? `<div class="met"><div><b>Confidence: ${esc(C.name)}</b></div><div class="c">${C.reasons.length ? esc(C.reasons.join(' ')) : 'The tracker saw the whole swing clearly.'}${C.level <= 2 ? ' Grey or blank rows are not graded.' : ''}${U ? ` Distances in ${U.u === 'in' ? 'inches' : 'cm'} from your height (about ±10 to 15%).` : ' Enter your height to see distances in inches or cm.'}</div></div>` : '';
   $('#mets').innerHTML = confBox + METRICS.map(({ key, name, unit, cue }) => {
     const gr = g[key], v = gr === 'nr' ? null : m[key];
     const why = gr === 'nr' ? 'Not reliable in this clip: ' + (C?.reasons.join(' ') || '') : v == null ? (key === 'crossoverMs' ? 'The trail hand never passed the lead hand on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
-    return `<div class="met${gr === 'low' ? ' lowv' : ''}"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span></div><div class="v">${fmtVal(key, v)}<span class="note">${v == null ? '' : esc(unit)}</span></div><div class="c">${esc(why)} Target ${esc(targetText(key))}. ${esc(cue)}</div></div>`;
+    const len = U && unit === ' torso lengths' && v != null, shown = len ? String(Math.round(v * U.k * 10) / 10) : fmtVal(key, v), su = len ? ' ' + U.u : unit;
+    return `<div class="met${gr === 'low' ? ' lowv' : ''}"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span></div><div class="v">${shown}<span class="note">${v == null ? '' : esc(su)}</span></div><div class="c">${esc(toReal(why, U))} Target ${esc(toReal(targetText(key), U))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
-  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${clubFacts(sw)}${armFacts(m)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
+  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${clubFacts(sw)}${toReal(armFacts(m), U)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
   $('#scoreCard').classList.remove('hide');
   const p = sw.priority, pm = METRICS.find((x) => x.key === p);
   const el = $('#prio'); el.classList.remove('hide');
@@ -974,7 +978,7 @@ coachUi();
 (async () => { try { const s = typeof claude !== 'undefined' && await claude.use('sample'); if (s) sampleFn = s; else useProxy() } catch (e) { useProxy() } coachUi() })();
 // Test hook: show results for landmark frames without a video (used by the browser smoke test).
 window.__cos = { analyze, PROFILE, demo(frames, hand = 'R', view = 'front') {
-  const rows = frames.map((f) => ({ ...f, vt: f.t })); const res = analyzeRun(rows, { hand, view });
+  const rows = frames.map((f) => ({ ...f, vt: f.t })); const res = analyzeRun(rows, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1) });
   const run = { frames: rows, rows: rows.filter((f) => f.lm), ...res };
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); sizeOverlay();
   showResults([run], { slow: 1, hand, view, fileFps: 120, fpsA: 120 });
