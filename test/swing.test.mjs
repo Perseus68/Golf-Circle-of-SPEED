@@ -260,3 +260,10 @@ test('behind view: a trail hip that never clears back is flagged, with a likely 
   assert.equal(sw.grades.trailHipBack, 'work', String(sw.metrics.trailHipBack));
   assert.equal(sw.priority, 'trailHipBack');
 });
+
+test('confidence: a golfer filling about 10% of the frame (torso) is not marked down for size', () => {
+  const { frames } = makeSwing({});
+  for (const f of frames) for (const p of f.lm) { p.x = 0.5 + (p.x - 0.5) * 0.45; p.y = 0.5 + (p.y - 0.5) * 0.45 }
+  const sw = analyzeRun(frames, { hand: 'R' }).swings[0];
+  assert.ok(!sw.confidence.reasons.some((r) => /small/.test(r)), sw.confidence.reasons.join(' | '));
+});
