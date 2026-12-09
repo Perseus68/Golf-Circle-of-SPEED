@@ -108,10 +108,10 @@ function angleAt(a, b, c) { // angle ABC in degrees
 }
 
 /** Convert one frame of landmarks to canonical points. hand: 'R' or 'L'. */
-export function canon(lm, hand = 'R') {
+export function canon(lm, hand = 'R', ar = 1) { // ar = video width / height: x is scaled so x and y use the same units
   // Front view: a right-hander's target is image right. Behind view: a right-hander's ball is image right.
   const flip = hand === 'L';
-  const P = (i) => ({ x: flip ? 1 - lm[i].x : lm[i].x, y: lm[i].y, v: lm[i].visibility ?? 1 });
+  const P = (i) => ({ x: (flip ? 1 - lm[i].x : lm[i].x) * ar, y: lm[i].y, v: lm[i].visibility ?? 1 });
   // Right-handed golfer facing the camera: lead side is the body's left.
   const L = flip ? RIGHT : LEFT, T = flip ? LEFT : RIGHT;
   const p = {
@@ -139,8 +139,8 @@ function smoothSeries(arr, half) {
 }
 
 /** Build smoothed per-frame series for one continuous run of frames. */
-export function series(frames, hand = 'R') {
-  const rows = frames.filter((f) => f.lm).map((f) => ({ t: f.t, p: canon(f.lm, hand) }));
+export function series(frames, hand = 'R', ar = 1) {
+  const rows = frames.filter((f) => f.lm).map((f) => ({ t: f.t, p: canon(f.lm, hand, ar) }));
   if (rows.length < 8) return null;
   const dt = median(rows.slice(1).map((r, i) => r.t - rows[i].t)) || 1 / 60;
   const fps = 1 / dt;
@@ -354,6 +354,12 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   m.downswingS = T(impact) - T(top);
   m.tempo = m.downswingS > 0 ? m.backswingS / m.downswingS : null;
 
+  // Real-world scale: distances are in torso lengths (s.S). perHeight converts one torso length to a share of the golfer's
+  // height, from the address frames: from behind the torso lies flat to the camera (torso = 0.28 x height); face-on the
+  // torso leans toward the camera, so use hip-to-ankle instead (about 0.47 x height).
+  { const lo = Math.max(0, addr - 3), hi = Math.min(s.n - 1, addr + 3), ref = [];
+    for (let i = lo; i <= hi; i++) { const p = s.raw[i]; ref.push(view === 'behind' ? p.torso / 0.28 : (dist(p.lH, p.lA) + dist(p.tH, p.tA)) / 2 / 0.47) }
+    const hgt = median(ref); m.perHeight = hgt > 0 ? s.S / hgt : null; }
   if (view === 'behind') measureBehind(s, sw, m);
   const list = metricsFor(view);
   const grades = {};
@@ -468,10 +474,10 @@ export function cleanHands(frames) {
 }
 
 /** Full analysis of one continuous run of frames. */
-export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'front' } = {}) {
+export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'front', ar = 1 } = {}) {
   cleanHands(frames);
   fixHipSwaps(frames);
-  const s = series(frames, hand);
+  const s = series(frames, hand, ar > 0 ? ar : 1);
   if (!s) return { s: null, swings: [] };
   const rows = frames.filter((f) => f.lm);
   return { s, swings: findSwings(s, profile).map((sw) => {
