@@ -71,7 +71,8 @@ export function makeSwing(o = {}) {
 /**
  * Behind (down-the-line) view of a right-hander: golfer on the left, ball to the right.
  * opts: fps, hand, inside (how far the hands drop inside on the way down, image units; negative = over the top),
- * shoulderOpen / hipOpen (extra apparent width at impact), thrust (hips move toward the ball by impact)
+ * shoulderOpen / hipOpen (extra apparent width at impact), thrust (hips move toward the ball by impact),
+ * trailBack (how far the trail hip clears back by the top and holds; 0 = it never moves)
  */
 export function makeBehindSwing(o = {}) {
   const fps = o.fps ?? 120, hand = o.hand ?? 'R', inside = o.inside ?? 0.05;
@@ -97,7 +98,8 @@ export function makeBehindSwing(o = {}) {
     put(11, { x: 0.42 + shW / 2, y: 0.33 }); put(12, { x: 0.42 - shW / 2, y: 0.33 });
     put(13, { x: (0.43 + h.x) / 2, y: (0.33 + h.y) / 2 }); put(14, { x: (0.41 + h.x) / 2, y: (0.33 + h.y) / 2 });
     put(15, { x: h.x + 0.005, y: h.y }); put(16, { x: h.x - 0.005, y: h.y + 0.01 }); put(17, lm[15]); put(18, lm[16]); put(19, lm[15]); put(20, lm[16]);
-    put(23, { x: hx + hipW / 2, y: 0.5 }); put(24, { x: hx - hipW / 2, y: 0.5 });
+    const tb = t < tAddr ? 0 : (o.trailBack ?? 0.04) * ease(Math.min(1, (t - tAddr) / (tTop - tAddr))); // trail hip clears back and holds (the post)
+    put(23, { x: hx + hipW / 2, y: 0.5 }); put(24, { x: hx - hipW / 2 - tb, y: 0.5 });
     put(25, { x: 0.45, y: 0.7 }); put(26, { x: 0.43, y: 0.7 }); put(27, { x: 0.42, y: 0.88 }); put(28, { x: 0.4, y: 0.88 });
     if (hand === 'L') for (let j = 0; j < 33; j++) lm[j] = { ...lm[j], x: 1 - lm[j].x };
     frames.push({ t, lm });

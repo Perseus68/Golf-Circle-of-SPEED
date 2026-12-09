@@ -593,7 +593,7 @@ const EXPLAIN = {
   shoulderOpen: (v) => `Shoulders were ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'more' : 'less'} open at impact than at address.`,
   hipOpen: (v) => `Hips were ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'more' : 'less'} open at impact than at address.`,
   earlyExt: (v) => `Hips moved ${r2(v)} torso lengths toward the ball before impact.`,
-  trailHipBack: (v) => `By the top the trail hip moved ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'back, away from' : 'toward'} the ball. Reads best with the camera straight down the line.`,
+  trailHipBack: (v, m) => `By the top the trail hip moved ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'back, away from' : 'toward'} the ball. ${v < 0.05 ? (m.leadHipTop > 0.05 ? 'You turned around the lead hip: it moved toward the ball, so the trail hip could not clear back. ' : 'The trail hip did not clear back: usually the arms lifted instead of the hands going in and low on the J, so nothing forced the hip back. ') : ''}Reads best with the camera straight down the line.`,
   trailHipBall: (v) => `By impact the trail hip moved ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'toward' : 'away from'} the ball. Reads best with the camera straight down the line.`,
   trailHipTop: (v) => `At the top the trail hip sits ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'toward' : 'away from'} the target compared with address.`,
 };
@@ -628,6 +628,7 @@ function renderScore(sw) {
   kpis(sw);
 }
 function armFacts(m) {
+  if (clip.view === 'behind') return m.leadHipTop == null ? '' : `<span>Lead hip by the top <b>${r2(Math.abs(m.leadHipTop))} torso lengths ${m.leadHipTop >= 0 ? 'toward' : 'away from'} the ball</b> <span class="note">(shown, not graded: partly hidden from behind)</span></span>`;
   const a = m.armBends; if (!a || clip.view !== 'front') return '';
   const f = (x) => `${x.lead == null ? '–' : r0(x.lead)}° / ${x.trail == null ? '–' : r0(x.trail)}°`;
   return `<span>Arm bends, lead / trail <b>${f(a.down)} halfway down, ${f(a.impact)} at impact, ${f(a.after)} 0.1 s after</b> <span class="note">(180° = straight; shown, not graded; face-on makes the lead arm look more bent)</span></span>`;

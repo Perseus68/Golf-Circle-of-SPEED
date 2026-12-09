@@ -254,3 +254,9 @@ test('hip-swap guard swaps mixed-up hip labels back', async () => {
   fixHipSwaps(frames);
   assert.ok(Math.abs(frames[k].lm[23].x - a.x) < 1e-9);
 });
+
+test('behind view: a trail hip that never clears back is flagged, with a likely cause', () => {
+  const sw = behind({ trailBack: 0 }).swings[0];
+  assert.equal(sw.grades.trailHipBack, 'work', String(sw.metrics.trailHipBack));
+  assert.equal(sw.priority, 'trailHipBack');
+});

@@ -35,7 +35,7 @@ export const PROFILE = {
   hipOpen:       { good: 0.25, ok: 0.40, better: 'low' }, // hips opened at impact vs address
   ballPos:       { good: [-0.15, 1.0], ok: [-0.3, 1.25], better: 'range' }, // clubhead at address: 0 = middle of the stance, 1 = under the lead shoulder (driver: middle to just inside the lead shoulder)
   earlyExt:      { good: 0.13, ok: 0.13, better: 'low' }, // hips moved toward the ball, address to impact. No 'close' band: any shooting out is a fault (user). User's clips: good form 0.07 and 0.12, hips shooting out 0.16
-  trailHipBack:  { good: 0.03, ok: -0.05, better: 'high' }, // behind: trail hip moved away from the ball, address to top. First guess
+  trailHipBack:  { good: 0.15, ok: 0.05, better: 'high' }, // behind: trail hip moved away from the ball, address to top (about 3 in on model; a ~45° hip turn carries it back that far)
   trailHipBall:  { good: 0.05, ok: 0.05, better: 'low' }, // behind: trail hip moved toward the ball, address to impact. First guess
   trailHipTop:   { good: 0.03, ok: -0.05, better: 'high' }, // face-on: trail hip moved toward the target, address to top (an early sway away is allowed). First guess
   // Detection settings
@@ -84,8 +84,8 @@ export const METRICS_BEHIND = [
     cue: 'Hips turn but do not over-rotate before the arms arrive.' },
   { key: 'earlyExt', name: 'Hips stay back', unit: ' torso lengths',
     cue: 'Hips stay back instead of thrusting toward the ball, so the arms have room to swing out.' },
-  { key: 'trailHipBack', name: 'Trail hip moves back in the backswing', unit: ' torso lengths', coach: false,
-    cue: 'From behind, the trail hip moves back, away from the ball, on the way to the top (scored only).' },
+  { key: 'trailHipBack', name: 'Trail hip moves back in the backswing', unit: ' torso lengths',
+    cue: 'From behind, the trail hip clears back, away from the ball, on the way to the top: it is the post you turn around.' },
   { key: 'trailHipBall', name: 'Trail hip stays off the ball at impact', unit: ' torso lengths', coach: false,
     cue: 'From behind, the trail hip does not move toward the ball by impact; the circle of speed keeps it back (scored only).' },
   { key: 'headDrift', name: 'Head stays steady', unit: ' torso lengths',
@@ -386,6 +386,7 @@ function measureBehind(s, sw, m) {
   m.earlyExt = ext;
   m.trailHipBack = (s.tHipX[addr] - s.tHipX[top]) / s.S; // + = away from the ball
   m.trailHipBall = (s.tHipX[impact] - s.tHipX[addr]) / s.S; // + = toward the ball
+  m.leadHipTop = (s.lHipX[top] - s.lHipX[addr]) / s.S; // + = lead hip toward the ball by the top (shown, not graded: partly hidden from behind)
 }
 
 /** Check that the camera setup suits the chosen view. */
@@ -506,6 +507,7 @@ export function confidence(s, sw, r, fixShare, view) {
   if (s.fps < 50) for (const k of TIMING_ROWS) rows[k] = -1;
   if (view === 'behind') { // the lead hip never gets closer to the ball in the downswing; if it seems to, the hip labels are mixed up
     if ((s.lHipX[impact] - s.lHipX[top]) / s.S > 0.05) { for (const k of TRAIL_HIP_ROWS) rows[k] = -9; reasons.push('Trail hip rows: the tracker mixed up your two hips.'); }
+    else if (m.trailHipBack >= 0.15 && m.leadHipTop > 0.05) { for (const k of TRAIL_HIP_ROWS) rows[k] = -1; reasons.push('Hip rows: the two hips disagree in the backswing, so one may be mislabelled.'); }
   }
   return { level: Math.max(1, lvl), name: CONF_NAMES[Math.max(1, lvl)], reasons, rows };
 }
