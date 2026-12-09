@@ -73,6 +73,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
   <h1 id="finding">Circle of Speed</h1>
   <p id="sub">Film your swing from the front or from behind. See whether your arms lead, your path swings inside-out, your trail hand passes your lead hand, and your body stays steady, then get one thing to work on.</p>
   <div class="kpis" id="kpis"></div>
+  <p id="ver" style="margin:6px 0 0;font-size:13px;opacity:.75"></p>
 </div></header>
 <nav role="tablist" id="tabs">
   <button role="tab" data-t="swing" aria-selected="true">Swing</button>
@@ -187,13 +188,16 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 </div></main>
 
-// Bump ?v= on both imports with every change to swing.js or playbook.js, so browsers never mix a new page with old cached code.
 <script type="module">
+// Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
 import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics } from './swing.js?v=37';
+import { VERSION } from './swing.js?v=37';
+const PAGE_V = 37; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
 import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=37';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+$('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const r0 = (v) => Math.round(v), r2 = (v) => Math.round(v * 100) / 100;
 

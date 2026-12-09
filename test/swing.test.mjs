@@ -302,7 +302,10 @@ test('index.html loads swing.js and playbook.js with the same version tag (no mi
   const { readFileSync } = await import('node:fs');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const v = [...html.matchAll(/from '\.\/(swing|playbook)\.js\?v=(\w+)'/g)].map((m) => m[2]);
-  assert.equal(v.length, 2); assert.equal(v[0], v[1]);
+  assert.ok(v.length >= 2); assert.ok(v.every((x) => x === v[0]));
+  const { VERSION } = await import('../swing.js');
+  assert.equal(String(VERSION), v[0], 'VERSION in swing.js matches the import tag');
+  assert.equal(html.match(/const PAGE_V = (\d+)/)[1], v[0], 'PAGE_V matches the import tag');
 });
 
 test('slice check: trail hip moving toward the ball by impact is a behind-view slice cause', async () => {
