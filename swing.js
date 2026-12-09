@@ -27,6 +27,7 @@ export const PROFILE = {
   hipSway:       { good: 0.20, ok: 0.35, better: 'low' }, // torso lengths
   shoulderLoad:  { good: 0.55, ok: 0.75, better: 'low' }, // shoulder width at the top / at address (smaller = more turned, loaded)
   trailArmImpactDeg: { good: 160, ok: 145, better: 'high' }, // trail elbow just after impact (180 = fully extended)
+  trailArmSpeed: { good: 1000, ok: 600, better: 'high' }, // fastest the trail elbow straightens, top to just after impact (°/s). Estimate: tune on real swings
   // Behind view (first-guess targets: tune them with real swings)
   insideDrop:    { good: 0.05, ok: -0.05, better: 'high' }, // hands lower/closer to the body coming down than going up, at hip height
   pathOutDeg:    { good: [25, 60], ok: [15, 70], better: 'range' }, // hands travel out toward the ball, hip height to impact
@@ -41,6 +42,10 @@ export const PROFILE = {
 };
 
 export const METRICS_FRONT = [
+  { key: 'trailArmImpactDeg', name: 'Trail arm fires through impact', unit: '°',
+    cue: 'The trail arm extends hard through the ball, pushing the trail hand past the lead hand.' },
+  { key: 'trailArmSpeed', name: 'Trail arm straightens fast', unit: '°/s',
+    cue: 'The power move: the trail arm straightens hard and fast through the ball, pushing the hands past.' },
   { key: 'takeawayDeg',   name: 'Low and back takeaway', unit: '°',
     cue: 'Hands travel back low, close to the ground, before they lift.' },
   { key: 'trailElbowDeg', name: 'Trail arm extends early', unit: '°',
@@ -51,8 +56,6 @@ export const METRICS_FRONT = [
     cue: 'Arms start down first; shoulders and hips follow on their own.' },
   { key: 'crossoverMs',   name: 'Trail hand overtakes lead hand', unit: ' ms',
     cue: 'The trail arm rotates over the lead arm just after impact (read from the hand points; an estimate).' },
-  { key: 'trailArmImpactDeg', name: 'Trail arm fires through impact', unit: '°',
-    cue: 'The trail arm extends hard through the ball, pushing the trail hand past the lead hand.' },
   { key: 'finishHigh',    name: 'Hands swing up over the lead shoulder', unit: ' torso lengths',
     cue: 'After impact the hands reach a high point over the lead shoulder before folding; the final finish can be lower.' },
   { key: 'headDrift',     name: 'Head stays steady', unit: ' torso lengths',
@@ -289,6 +292,13 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   m.shoulderLoad = s.shW[addr] > 0.05 * s.S ? s.shW[top] / s.shW[addr] : null;
   // Trail arm through impact: elbow angle 50 ms after impact.
   m.trailArmImpactDeg = s.elbow[idxAt(s, T(impact) + 0.05)];
+  // The power move: how fast the trail elbow straightens, top to 0.1 s after impact (over ±20 ms, so repeated frames do not matter).
+  let rate = null;
+  for (let i = top; i <= idxAt(s, T(impact) + 0.1); i++) {
+    const a = idxAt(s, T(i) - 0.02), b = idxAt(s, T(i) + 0.02);
+    if (b > a && T(b) > T(a)) { const r = (s.elbow[b] - s.elbow[a]) / (T(b) - T(a)); if (rate == null || r > rate) rate = r; }
+  }
+  m.trailArmSpeed = rate;
   // Arm bends (shown, not graded): lead and trail elbow angles halfway down, at impact and 0.1 s after.
   const ab = (i) => ({ lead: s.leadElbow[i], trail: s.elbow[i] });
   m.armBends = { down: ab(Math.round((top + impact) / 2)), impact: ab(impact), after: ab(idxAt(s, T(impact) + 0.1)) };

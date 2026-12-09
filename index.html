@@ -120,6 +120,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
     <div class="sec" style="gap:14px">
       <div id="viewAsk" class="card hide" role="alert"></div>
       <div id="setupNotes" class="sec hide" style="gap:8px"></div>
+      <div id="power" class="card hide"></div>
       <div id="prio" class="prio hide"></div>
       <div id="slice" class="card hide"></div>
       <div class="card hide" id="scoreCard"><h3 style="margin-bottom:4px">Swing scorecard</h3><div class="mets" id="mets"></div>
@@ -525,7 +526,7 @@ function showResults(runs, { slow, hand, view, fileFps, fpsA, speedNote = '' }) 
   const notes = setupCheck(allFrames, hand, view).filter((n) => !(mismatch && /camera may be/.test(n)));
   if (runs.some((r) => r.frames.cameraMoved)) notes.unshift('The camera moved during this recording, so the clubhead was not tracked, and head and hip movement numbers may be off. Put the phone on a tripod or prop it up.');
   clip = { runs, swings, slow, hand, view, fileFps, fpsA, speedNote, notes: [...(speedNote ? [speedNote] : []), ...notes], all: allFrames.slice().sort((x, y) => x.vt - y.vt) };
-  ['#scoreCard', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
+  ['#scoreCard', '#power', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
   const va = $('#viewAsk');
   if (mismatch) {
     va.innerHTML = `<div><b>This looks like a ${VNAME[seen.view]} video.</b> Camera is set to ${VNAME[view]}. Which is it?</div><div class="bar" style="margin-top:8px"><button type="button" class="pri" data-v="${seen.view}">${VNAME[seen.view]}</button><button type="button" data-v="${view}">${VNAME[view]}</button></div>`;
@@ -578,6 +579,7 @@ const EXPLAIN = {
   trailElbowDeg: (v) => `Trail arm was at its most bent ${r0(v)}° before the hands reached hip height (180° is straight).`,
   shoulderLoad: (v) => `Shoulder line at the top was ${r0(v * 100)}% of its width at address (smaller means a fuller turn).`,
   trailArmImpactDeg: (v) => `Trail elbow was at ${r0(v)}° just after impact (180° is straight).`,
+  trailArmSpeed: (v) => `At its fastest the trail elbow straightened at ${r0(v)}° per second (from the top to just after impact).`,
   armsFirstMs: (v, m) => v >= 0 ? `Arms started down ${r0(v)} ms before the body unwound.` : `The ${m.hipLagMs < m.shoulderLagMs ? 'hips' : 'shoulders'} started unwinding ${r0(-v)} ms before the arms came down.`,
   crossoverMs: (v, m) => { const w = m && m.crossoverFrom === 'elbows' ? 'elbow' : 'hand'; return v >= 0 ? `Trail ${w} passed the lead ${w} ${r0(v)} ms after impact.` : `Trail ${w} passed the lead ${w} ${r0(-v)} ms before impact.`; },
   circleWidth: (v) => `Face-on, the hands travelled ${r2(v)} torso lengths across from the top to the finish.`,
@@ -608,6 +610,11 @@ function renderScore(sw) {
   const sl = sliceCheck(m, g), sb = $('#slice'); sb.classList.remove('hide');
   sb.innerHTML = `<h3 style="margin-bottom:6px">Slice check</h3>` + (sl.length ? `<ul style="margin:0;padding-left:20px">${sl.map((c) => `<li>${esc(c.name)}</li>`).join('')}</ul>` : `<span class="muted">None of the slice causes the app can see in this view showed up.</span>`);
   if (sw.warnings.length) { $('#setupNotes').innerHTML = [...clip.notes, ...sw.warnings].map((n) => `<div class="warn">${esc(n)}</div>`).join(''); $('#setupNotes').classList.remove('hide') }
+  const pw = $('#power'), pg = (k) => ({ good: 'On model', ok: 'Close', work: 'Work on this' }[g[k]] || '–');
+  if (clip.view === 'front' && (m.trailArmSpeed != null || m.trailArmImpactDeg != null)) {
+    pw.classList.remove('hide');
+    pw.innerHTML = `<h3 style="margin-bottom:4px">Power move: the trail arm</h3><span>Straightens at <b>${m.trailArmSpeed == null ? '–' : r0(m.trailArmSpeed) + '°/s'}</b> (${pg('trailArmSpeed')}) and reaches <b>${m.trailArmImpactDeg == null ? '–' : r0(m.trailArmImpactDeg) + '°'}</b> just after impact (${pg('trailArmImpactDeg')}).</span><br><span class="note">The trail arm pushing straight through the ball is the power, not lag or firing the hips. Speed target is a first estimate.</span>`;
+  } else pw.classList.add('hide');
   $('#finding').textContent = p ? `Work on: ${pm.name.toLowerCase()}` : 'Arms-led swing on model';
   kpis(sw);
 }
@@ -832,7 +839,7 @@ Top priority picked by the app: ${sw.priority || 'none, every cue on model'}.
 Slice causes seen: ${sliceCheck(m, sw.grades).map((c) => c.name).join('; ') || 'none'}.
 ${trend}`;
 }
-const COACH_RULES = `You are a golf coach who teaches ONLY the swing model in the playbook below. Use only its principles, faults, drills and feels. Never suggest ground forces, a rigid straight lead arm, firing or clearing the hips, or any drill that is not in the playbook. If the playbook has nothing for something, say so instead of inventing advice.
+const COACH_RULES = `You are a golf coach who teaches ONLY the swing model in the playbook below. Use only its principles, faults, drills and feels. The power move is the trail arm straightening through impact; never coach lag. Never suggest ground forces, a rigid straight lead arm, firing or clearing the hips, or any drill that is not in the playbook. If the playbook has nothing for something, say so instead of inventing advice.
 Reply in under 150 words, plain words, no headings: the one priority and why it costs speed or direction (in the playbook's terms), the playbook drill for it, and the feel to chase.`;
 function coachPrompt(sw, withImages) {
   const keys = metricsFor(clip.view).map((x) => x.key);
