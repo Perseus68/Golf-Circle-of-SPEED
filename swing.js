@@ -507,7 +507,7 @@ export function confidence(s, sw, r, fixShare, view) {
   if (!sw.addressFound) { lvl -= 1; reasons.push(sw.addressEstimated ? 'Address estimated from the start of the takeaway (no still address found).' : 'No address found; the start of the swing is a guess.'); }
   const down = s.t[impact] - s.t[top];
   if (m.tempo != null && (m.tempo < 1.5 || m.tempo > 5) || down < 0.15 || down > 0.7) { lvl -= 1; reasons.push(`Timing looks impossible (tempo ${m.tempo == null ? '–' : Math.round(m.tempo * 10) / 10} : 1, downswing ${Math.round(down * 1000)} ms): check the Video speed setting.`); }
-  if (s.S < 0.12) { lvl -= 1; reasons.push('You are small in the frame; move the camera closer or crop to the golfer.'); }
+  if (s.S < 0.08) { lvl -= 1; reasons.push('You are very small in the frame; move the camera closer or crop to the golfer.'); } // only when really tiny: the hands-lost share already counts ordinary tracking trouble
   // Impact check: at impact the hands must be back down near where they were at address.
   if (Math.abs(s.hy[impact] - s.hy[addr]) > 0.5 * s.S) { lvl = Math.min(lvl, 1); reasons.push('The impact frame could not be found reliably (the hands were not back down near address).'); }
   if (s.fps < 50) for (const k of TIMING_ROWS) rows[k] = -1;
