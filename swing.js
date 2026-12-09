@@ -396,14 +396,15 @@ function measureBehind(s, sw, m) {
 }
 
 /** Check that the camera setup suits the chosen view. */
-export function setupCheck(frames, hand = 'R', view = 'front') {
+export function setupCheck(frames, hand = 'R', view = 'front', fill = 1) {
+  // fill: the share of the frame height the tracker saw (the crop box height; 1 = whole frame). Size is judged against what the tracker saw.
   const ps = frames.filter((f) => f.lm).map((f) => ({ lm: f.lm, p: canon(f.lm, hand) }));
   const notes = [];
   if (!ps.length) return ['No golfer was found in the video.'];
   const feet = ps.filter(({ lm }) => (lm[27].visibility ?? 1) > 0.5 && (lm[28].visibility ?? 1) > 0.5 && lm[27].y < 0.99 && lm[28].y < 0.99).length / ps.length;
   if (feet < 0.4) notes.push('Feet are out of frame in many frames. A little more room below the golfer helps, but the swing is still analysed.');
   const h = median(ps.map(({ p }) => (p.lA.y + p.tA.y) / 2 - p.nose.y));
-  if (h < 0.25) notes.push('The golfer is small in the frame, which can make tracking less steady. A closer camera helps, but the swing is still analysed.');
+  if (h / fill < 0.25) notes.push('The golfer is small in the frame, which can make tracking less steady. A closer camera helps, but the swing is still analysed.');
   const w = median(ps.slice(0, Math.max(3, Math.round(ps.length / 10))).map(({ p }) => Math.abs(p.lS.x - p.tS.x) / (p.torso || 1)));
   if (view === 'front' && w < 0.45) notes.push('The shoulders look narrow at address, so the camera may be behind or angled. Face-on means square to the golfer, level with the hands. For a camera behind the golfer, choose the Behind view.');
   if (view === 'behind' && w > 0.6) notes.push('The shoulders look wide at address, so the camera may be in front of the golfer. Behind means the camera looks past your hands toward the target. For a camera facing you, choose the Front view.');
@@ -474,7 +475,7 @@ export function cleanHands(frames) {
 }
 
 /** Full analysis of one continuous run of frames. */
-export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'front', ar = 1 } = {}) {
+export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'front', ar = 1, fill = 1 } = {}) {
   cleanHands(frames);
   fixHipSwaps(frames);
   const s = series(frames, hand, ar > 0 ? ar : 1);
@@ -487,7 +488,7 @@ export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'fron
     const tot = sw.fin - sw.addr + 1;
     if (n > 0 && n <= 0.15 * tot) r.warnings.push(`Correction: the tracker jumped off your hands in ${n} of ${tot} frames of this swing (for example to the feet). The app filled those frames in from the frames around them.`);
     if (n > 0.15 * tot) r.warnings.push(`The tracker lost your hands in ${n} frames of this swing (for example on the feet), and the app filled those in. Numbers may be less accurate; a plainer background and brighter light help.`);
-    r.confidence = confidence(s, sw, r, n / tot, view);
+    r.confidence = confidence(s, sw, r, n / tot, view, fill);
     applyConfidence(r, view);
     return r;
   }) };
@@ -498,7 +499,7 @@ export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'fron
 export const CONF_NAMES = { 4: 'High', 3: 'Medium', 2: 'Low', 1: 'Not reliable' };
 const TIMING_ROWS = ['armsFirstMs', 'crossoverMs', 'trailArmSpeed'];
 const TRAIL_HIP_ROWS = ['trailHipBack', 'trailHipBall', 'trailHipTop'];
-export function confidence(s, sw, r, fixShare, view) {
+export function confidence(s, sw, r, fixShare, view, fill = 1) {
   const { addr, top, impact } = sw, m = r.metrics, reasons = [], rows = {};
   let lvl = 4;
   if (fixShare > 0.3) { lvl = 1; reasons.push(`The tracker lost your hands in ${Math.round(fixShare * 100)}% of the swing.`); }
@@ -507,7 +508,7 @@ export function confidence(s, sw, r, fixShare, view) {
   if (!sw.addressFound) { lvl -= 1; reasons.push(sw.addressEstimated ? 'Address estimated from the start of the takeaway (no still address found).' : 'No address found; the start of the swing is a guess.'); }
   const down = s.t[impact] - s.t[top];
   if (m.tempo != null && (m.tempo < 1.5 || m.tempo > 5) || down < 0.15 || down > 0.7) { lvl -= 1; reasons.push(`Timing looks impossible (tempo ${m.tempo == null ? '–' : Math.round(m.tempo * 10) / 10} : 1, downswing ${Math.round(down * 1000)} ms): check the Video speed setting.`); }
-  if (s.S < 0.08) { lvl -= 1; reasons.push('You are very small in the frame; move the camera closer or crop to the golfer.'); } // only when really tiny: the hands-lost share already counts ordinary tracking trouble
+  if (s.S / fill < 0.08) { lvl -= 1; reasons.push('You are very small in the frame; move the camera closer or crop to the golfer.'); } // only when really tiny: the hands-lost share already counts ordinary tracking trouble
   // Impact check: at impact the hands must be back down near where they were at address.
   if (Math.abs(s.hy[impact] - s.hy[addr]) > 0.5 * s.S) { lvl = Math.min(lvl, 1); reasons.push('The impact frame could not be found reliably (the hands were not back down near address).'); }
   if (s.fps < 50) for (const k of TIMING_ROWS) rows[k] = -1;
