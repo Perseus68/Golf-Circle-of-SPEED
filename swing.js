@@ -212,8 +212,10 @@ export function findSwings(s, profile = PROFILE) {
   for (const p of chosen) {
     const top = argBy(s, idxAt(s, s.t[p] - 1.6), p, (k) => -s.hy[k], 'max'); // highest hands before the peak
     if (top < 0 || s.hy[top] > s.hipY[top] - 0.3 * s.S) continue; // hands never got above the hips: not a full swing
+    if (s.t[top] - s.t[0] < 0.4) continue; // the clip starts at or near the top: no backswing to read
     const impact = argBy(s, top + 1, idxAt(s, s.t[top] + 0.8), (k) => s.hy[k], 'max'); // lowest hands after the top
     if (impact <= top) continue;
+    if (s.hy[impact] < s.hipY[impact] - 0.1 * s.S) continue; // hands never came back down to the hips: a backswing speed peak, not a swing
     // Address: from the fastest point of the backswing, walk back until the hands were still.
     // (The hands are also briefly still at the top, so the walk cannot start there.)
     // Address must be a real pause with the hands low (below the hips) for about 0.2 s: a slow early takeaway
@@ -438,16 +440,19 @@ export function fixHipSwaps(frames) {
 }
 
 export function cleanHands(frames) {
+  // The hands hold the club together, so they are one grip, not two independent points.
+  // A wrist is "bad" when it is hidden, below the knees, or spikes away from its neighbours.
+  // One bad wrist: it is put back next to the good one, at the gap the two had in the nearest frames where both were seen.
+  // The frame is not counted as lost. Only when both wrists are bad is the grip lost: then both are filled in from the frames around.
   const rows = frames.filter((f) => f.lm);
-  let fixed = 0;
-  for (const w of [15, 16]) {
+  const torso = (l) => Math.hypot((l[11].x + l[12].x - l[23].x - l[24].x) / 2, (l[11].y + l[12].y - l[23].y - l[24].y) / 2) || 0.2;
+  const badOf = (w) => {
     const bad = rows.map((f) => {
       const l = f.lm, q = l[w];
       if ((q.visibility ?? 1) < 0.2) return true;
       const knee = Math.max(l[25].y, l[26].y), hip = (l[23].y + l[24].y) / 2;
       return q.y > knee + 0.25 * Math.abs(knee - hip);
     });
-    const torso = (l) => Math.hypot((l[11].x + l[12].x - l[23].x - l[24].x) / 2, (l[11].y + l[12].y - l[23].y - l[24].y) / 2) || 0.2;
     for (let i = 0; i < rows.length; i++) { // one- or two-frame spikes away from both neighbours
       if (bad[i]) continue;
       let a = i - 1; while (a >= 0 && bad[a]) a--;
@@ -457,21 +462,43 @@ export function cleanHands(frames) {
       const mx = (P(a).x + P(b).x) / 2, my = (P(a).y + P(b).y) / 2;
       if (Math.hypot(P(i).x - mx, P(i).y - my) > 1.2 * T && Math.hypot(P(a).x - P(b).x, P(a).y - P(b).y) < 0.8 * T) bad[i] = true;
     }
-    for (let i = 0; i < rows.length; i++) {
-      if (!bad[i]) continue;
-      let a = i - 1; while (a >= 0 && bad[a]) a--;
-      let b = i + 1; while (b < rows.length && bad[b]) b++;
-      if (a < 0 && b >= rows.length) continue;
-      const f = a >= 0 && b < rows.length ? (i - a) / (b - a) : 0;
-      for (const k of [w, w + 2, w + 4, w + 6]) { // the wrist, then that hand's pinky, index and thumb points
-        if (!rows[i].lm[k]) continue;
-        const A = a >= 0 ? rows[a].lm[k] : rows[b].lm[k], B = b < rows.length ? rows[b].lm[k] : A;
-        rows[i].lm[k] = { x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, visibility: 0.5, fixed: true };
-      }
-      rows[i].handFixed = true; fixed++;
+    return bad;
+  };
+  const B = { 15: badOf(15), 16: badOf(16) };
+  const both = rows.map((_, i) => B[15][i] && B[16][i]);
+  const okBoth = (i) => !B[15][i] && !B[16][i];
+  let lost = 0;
+  for (let i = 0; i < rows.length; i++) {
+    if (okBoth(i) || both[i]) continue;
+    const w = B[15][i] ? 15 : 16, g = w === 15 ? 16 : 15; // w is the bad wrist, g the good one
+    let a = i - 1; while (a >= 0 && !okBoth(a)) a--;
+    let b = i + 1; while (b < rows.length && !okBoth(b)) b++;
+    // Gap from the bad hand to the good one, blended between the nearest frames before and after where both were seen,
+    // so the grip does not jump where one-hand frames begin and end.
+    const f = a >= 0 && b < rows.length ? (i - a) / (b - a) : a >= 0 ? 0 : 1;
+    const gapAt = (k, kk, kg) => rows[k].lm[kk] && rows[k].lm[kg] ? { x: rows[k].lm[kk].x - rows[k].lm[kg].x, y: rows[k].lm[kk].y - rows[k].lm[kg].y } : null;
+    for (const o of [0, 2, 4, 6]) { // the wrist, then that hand's pinky, index and thumb points, moved with the good hand
+      const k = w + o, kg = g + o; if (!rows[i].lm[k] || !rows[i].lm[kg]) continue;
+      const A = a >= 0 ? gapAt(a, k, kg) : null, Bg = b < rows.length ? gapAt(b, k, kg) : null;
+      const P = A || Bg || { x: 0, y: 0 }, Q = Bg || A || { x: 0, y: 0 };
+      rows[i].lm[k] = { x: rows[i].lm[kg].x + P.x + (Q.x - P.x) * f, y: rows[i].lm[kg].y + P.y + (Q.y - P.y) * f, visibility: 0.5, fixed: true };
     }
+    rows[i].handOne = true;
   }
-  return fixed;
+  for (let i = 0; i < rows.length; i++) {
+    if (!both[i]) continue;
+    let a = i - 1; while (a >= 0 && both[a]) a--;
+    let b = i + 1; while (b < rows.length && both[b]) b++;
+    if (a < 0 && b >= rows.length) continue;
+    const f = a >= 0 && b < rows.length ? (i - a) / (b - a) : 0;
+    for (const w of [15, 16]) for (const k of [w, w + 2, w + 4, w + 6]) {
+      if (!rows[i].lm[k]) continue;
+      const A = a >= 0 ? rows[a].lm[k] : rows[b].lm[k], Bk = b < rows.length ? rows[b].lm[k] : A;
+      rows[i].lm[k] = { x: A.x + (Bk.x - A.x) * f, y: A.y + (Bk.y - A.y) * f, visibility: 0.5, fixed: true };
+    }
+    rows[i].handFixed = true; lost++;
+  }
+  return lost;
 }
 
 /** Full analysis of one continuous run of frames. */
@@ -486,8 +513,8 @@ export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'fron
     let n = 0; for (let i = sw.addr; i <= sw.fin; i++) if (rows[i]?.handFixed) n++;
     r.handFixes = n;
     const tot = sw.fin - sw.addr + 1;
-    if (n > 0 && n <= 0.15 * tot) r.warnings.push(`Correction: the tracker jumped off your hands in ${n} of ${tot} frames of this swing (for example to the feet). The app filled those frames in from the frames around them.`);
-    if (n > 0.15 * tot) r.warnings.push(`The tracker lost your hands in ${n} frames of this swing (for example on the feet), and the app filled those in. Numbers may be less accurate; a plainer background and brighter light help.`);
+    if (n > 0 && n <= 0.15 * tot) r.warnings.push(`Correction: the tracker lost both hands in ${n} of ${tot} frames of this swing (for example to the feet). The app filled those frames in from the frames around them.`);
+    if (n > 0.15 * tot) r.warnings.push(`The tracker lost both hands in ${n} frames of this swing (for example on the feet), and the app filled those in. Numbers may be less accurate; a plainer background and brighter light help.`);
     r.confidence = confidence(s, sw, r, n / tot, view, fill);
     applyConfidence(r, view);
     return r;
@@ -502,9 +529,9 @@ const TRAIL_HIP_ROWS = ['trailHipBack', 'trailHipBall', 'trailHipTop'];
 export function confidence(s, sw, r, fixShare, view, fill = 1) {
   const { addr, top, impact } = sw, m = r.metrics, reasons = [], rows = {};
   let lvl = 4;
-  if (fixShare > 0.3) { lvl = 1; reasons.push(`The tracker lost your hands in ${Math.round(fixShare * 100)}% of the swing.`); }
-  else if (fixShare > 0.15) { lvl -= 2; reasons.push(`The tracker lost your hands in ${Math.round(fixShare * 100)}% of the swing.`); }
-  else if (fixShare > 0.05) { lvl -= 1; reasons.push(`The tracker lost your hands in ${Math.round(fixShare * 100)}% of the swing.`); }
+  if (fixShare > 0.4) { lvl = 1; reasons.push(`The tracker lost both hands in ${Math.round(fixShare * 100)}% of the swing.`); }
+  else if (fixShare > 0.25) { lvl -= 2; reasons.push(`The tracker lost both hands in ${Math.round(fixShare * 100)}% of the swing.`); }
+  else if (fixShare > 0.10) { lvl -= 1; reasons.push(`The tracker lost both hands in ${Math.round(fixShare * 100)}% of the swing.`); }
   if (!sw.addressFound) { lvl -= 1; reasons.push(sw.addressEstimated ? 'Address estimated from the start of the takeaway (no still address found).' : 'No address found; the start of the swing is a guess.'); }
   const down = s.t[impact] - s.t[top];
   if (m.tempo != null && (m.tempo < 1.5 || m.tempo > 5) || down < 0.15 || down > 0.7) { lvl -= 1; reasons.push(`Timing looks impossible (tempo ${m.tempo == null ? '–' : Math.round(m.tempo * 10) / 10} : 1, downswing ${Math.round(down * 1000)} ms): check the Video speed setting.`); }
@@ -524,7 +551,7 @@ function applyConfidence(r, view) {
   for (const k of Object.keys(r.grades)) {
     const l = Math.max(1, c.level + (c.rows[k] || 0)); c.byRow[k] = l;
     if (r.grades[k] === 'na') continue;
-    if (l <= 1) r.grades[k] = 'nr'; else if (l === 2) r.grades[k] = 'low';
+    if (l <= 1) r.grades[k] = 'nr'; // Low (2) keeps its grade and is shown with a Low confidence tag
   }
   const order = metricsFor(view).filter((x) => x.coach !== false).map((x) => x.key);
   r.priority = order.find((k) => r.grades[k] === 'work') || order.find((k) => r.grades[k] === 'ok') || null;

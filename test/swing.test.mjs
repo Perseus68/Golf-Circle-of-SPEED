@@ -276,3 +276,24 @@ test('confidence: size is judged against the crop box, not the whole frame', () 
   const cropped = analyzeRun(frames, { hand: 'R', fill: 0.4 }).swings[0];
   assert.ok(!cropped.confidence.reasons.some((r) => /small/.test(r)), cropped.confidence.reasons.join(' | '));
 });
+
+test('one grip: one hand hidden for a quarter of the swing costs no confidence and keeps the grades', () => {
+  const clean = analyzeRun(makeSwing({}).frames, { hand: 'R' }).swings[0];
+  const { frames, times } = makeSwing({});
+  const a = times.address, span = times.impact - a;
+  frames.forEach((f) => { if (f.t > a + 0.2 * span && f.t < a + 0.6 * span) { f.lm[15].visibility = 0.05; f.lm[15].x = 0.9; f.lm[15].y = 0.98 } });
+  const sw = analyzeRun(frames, { hand: 'R' }).swings[0];
+  assert.equal(sw.handFixes, 0);
+  assert.equal(sw.confidence.name, clean.confidence.name, sw.confidence.reasons.join(' | '));
+  assert.deepEqual(sw.grades, clean.grades);
+});
+
+test('one grip: both hands lost for a big share of the swing still lowers confidence', () => {
+  const { frames, times } = makeSwing({});
+  const a = times.address, span = times.finish ? times.finish - a : (times.impact - a) * 1.6;
+  frames.forEach((f, i) => { if (f.t > a && f.t < a + span && i % 3 === 0) { f.lm[15].visibility = 0.05; f.lm[16].visibility = 0.05 } });
+  const sw = analyzeRun(frames, { hand: 'R' }).swings[0];
+  assert.ok(sw.handFixes > 0);
+  assert.ok(sw.confidence.level < 4, sw.confidence.reasons.join(' | '));
+  assert.ok(sw.confidence.reasons.some((r) => /both hands/.test(r)));
+});

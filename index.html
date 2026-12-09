@@ -607,22 +607,23 @@ const toReal = (txt, U) => U ? String(txt).replace(/(-?\d+(?:\.\d+)?) torso leng
 function renderScore(sw) {
   const m = sw.metrics, g = sw.grades, METRICS = metricsFor(clip.view), U = lenUnits(m);
   const C = sw.confidence;
-  const confBox = C ? `<div class="met"><div><b>Confidence: ${esc(C.name)}</b></div><div class="c">${C.reasons.length ? esc(C.reasons.join(' ')) : 'The tracker saw the whole swing clearly.'}${C.level <= 2 ? ' Grey or blank rows are not graded.' : ''}${U ? ` Distances in ${U.u === 'in' ? 'inches' : 'cm'} from your height (about ±10 to 15%).` : ' Enter your height to see distances in inches or cm.'}</div></div>` : '';
+  const confBox = C ? `<div class="met"><div><b>Confidence: ${esc(C.name)}</b></div><div class="c">${C.reasons.length ? esc(C.reasons.join(' ')) : 'The tracker saw the whole swing clearly.'}${C.level === 2 ? ' Rows are graded but less certain than usual.' : C.level <= 1 ? ' Blank rows are not graded.' : ''}${U ? ` Distances in ${U.u === 'in' ? 'inches' : 'cm'} from your height (about ±10 to 15%).` : ' Enter your height to see distances in inches or cm.'}</div></div>` : '';
   $('#mets').innerHTML = confBox + METRICS.map(({ key, name, unit, cue }) => {
     const gr = g[key], v = gr === 'nr' ? null : m[key];
     const why = gr === 'nr' ? 'Not reliable in this clip: ' + (C?.reasons.join(' ') || '') : v == null ? (key === 'crossoverMs' ? 'The trail hand never passed the lead hand on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
     const len = U && unit === ' torso lengths' && v != null, shown = len ? String(Math.round(v * U.k * 10) / 10) : fmtVal(key, v), su = len ? ' ' + U.u : unit;
     const mk = isPro() && MARK_POINT[key] && gr !== 'nr' ? ` <button type="button" class="mkbtn${markKey === key ? ' pri' : ''}" data-mark="${key}" style="padding:2px 10px;font-size:13px">${markKey === key ? 'Hide' : 'Show'}</button>` : '';
-    return `<div class="met${gr === 'low' ? ' lowv' : ''}"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span>${mk}</div><div class="v">${shown}<span class="note">${v == null ? '' : esc(su)}</span></div><div class="c">${esc(toReal(why, U))} Target ${esc(toReal(targetText(key), U))}. ${esc(cue)}</div></div>`;
+    const lowTag = gr !== 'nr' && gr !== 'na' && C?.byRow?.[key] === 2 ? ' <span class="pill low">Low confidence</span>' : '';
+    return `<div class="met${gr === 'low' ? ' lowv' : ''}"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span>${lowTag}${mk}</div><div class="v">${shown}<span class="note">${v == null ? '' : esc(su)}</span></div><div class="c">${esc(toReal(why, U))} Target ${esc(toReal(targetText(key), U))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
   $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${clubFacts(sw)}${toReal(armFacts(m), U)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
   $('#scoreCard').classList.remove('hide');
   const p = sw.priority, pm = METRICS.find((x) => x.key === p);
   const el = $('#prio'); el.classList.remove('hide');
-  if (!p && C && C.level <= 2) { el.className = 'prio'; el.innerHTML = `<b>Not enough to go on in this clip</b><span class="muted">${esc(C.reasons.join(' '))}</span>` }
+  if (!p && C && C.level <= 1) { el.className = 'prio'; el.innerHTML = `<b>Not enough to go on in this clip</b><span class="muted">${esc(C.reasons.join(' '))}</span>` }
   else if (!p) { el.className = 'prio good'; el.innerHTML = `<b>Every cue is on model</b><span class="muted">Keep grooving it, and film again next session to check the trend.</span>` }
-  else { el.className = 'prio'; el.innerHTML = `<b>Work on: ${esc(pm.name.toLowerCase())}</b><span>${esc(pm.cue)}</span>` }
+  else { el.className = 'prio'; el.innerHTML = `<b>Work on: ${esc(pm.name.toLowerCase())}${C?.byRow?.[p] === 2 ? ' (low confidence)' : ''}</b><span>${esc(pm.cue)}</span>` }
   const miss = notMeasured(clip.view), other = clip.view === 'behind' ? 'face-on' : 'behind';
   const missTxt = `<div class="note" style="margin-top:8px">Not measured from this view (film ${other} for these): ${esc(miss.join(', ').toLowerCase())}${clip.view === 'behind' ? ', arm bends, ball position and clubhead speed' : ''}.</div>`;
   const sl = sliceCheck(m, g), sb = $('#slice'); sb.classList.remove('hide');
@@ -767,8 +768,8 @@ function drawFrame(lm) {
   if (!lm) return;
   octx.strokeStyle = 'rgba(255,255,255,.85)'; octx.lineWidth = 2.5 * d;
   BONES.forEach(([a, b]) => { const [x1, y1] = P(lm[a]), [x2, y2] = P(lm[b]); octx.beginPath(); octx.moveTo(x1, y1); octx.lineTo(x2, y2); octx.stroke() });
-  const tw = clip?.hand === 'L' ? 15 : 16, lw = clip?.hand === 'L' ? 16 : 15;
-  for (const [i, col] of [[lw, '#4fb3e8'], [tw, '#ff7a1a']]) { const [x, y] = P(lm[i]); octx.fillStyle = col; octx.beginPath(); octx.arc(x, y, 5 * d, 0, 7); octx.fill() }
+  // One grip point: the hands hold the club together.
+  { const [x, y] = P({ x: (lm[15].x + lm[16].x) / 2, y: (lm[15].y + lm[16].y) / 2 }); octx.fillStyle = '#fff'; octx.strokeStyle = '#000'; octx.lineWidth = 1.5 * d; octx.beginPath(); octx.arc(x, y, 6 * d, 0, 7); octx.fill(); octx.stroke() }
 }
 function rvDraw() { const f = frameAt(vid.currentTime); drawFrame(f?.lm); $('#rvTime').textContent = `${(vid.currentTime / (clip?.slow || 1)).toFixed(2)} s` }
 function rvLoop() { rvDraw(); if (!vid.paused) drawState.raf = requestAnimationFrame(rvLoop) }
