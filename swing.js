@@ -1,4 +1,4 @@
-export const VERSION = 38; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
+export const VERSION = 39; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
 // Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
 // Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
 //
@@ -25,7 +25,7 @@ export const PROFILE = {
   circleRound:   { good: 0.12, ok: 0.2, better: 'low' }, // how far the hand path strays from a true circle, top to just after impact (share of its radius). Estimate
   finishHigh:    { good: 0.2, ok: 0,   better: 'high' }, // hands at the finish, torso lengths above the lead shoulder
   headDrift:     { good: 0.20, ok: 0.30, better: 'low' }, // torso lengths: biggest sideways or upward head move, address to impact; a drop is allowed (user: spine tilt toward the ball)
-  headRise:      { good: 0.05, ok: 0.10, better: 'low' }, // torso lengths the head comes up, address to impact
+  headRise:      { good: 0.05, ok: 0.10, better: 'low' }, // torso lengths the head is higher at impact than at address
   hipSway:       { good: 0.20, ok: 0.35, better: 'low' }, // torso lengths
   shoulderLoad:  { good: 0.55, ok: 0.75, better: 'low' }, // shoulder width at the top / at address (smaller = more turned, loaded)
   trailArmImpactDeg: { good: 160, ok: 145, better: 'high' }, // trail elbow just after impact (180 = fully extended)
@@ -348,14 +348,14 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   m.circleRadius = fit ? fit.r / s.S : null;
 
   // 6-7. Stability from address to impact.
-  let head = 0, hip = 0, headUp = 0;
+  let head = 0, hip = 0;
   for (let i = addr; i <= impact; i++) {
     const dx = s.headX[i] - s.headX[addr], up = Math.max(0, s.headY[addr] - s.headY[i]); // a drop (down) is left out
-    head = Math.max(head, Math.hypot(dx, up) / s.S); headUp = Math.max(headUp, up / s.S);
+    head = Math.max(head, Math.hypot(dx, up) / s.S);
     hip = Math.max(hip, Math.abs(s.hipX[i] - s.hipX[addr]) / s.S);
   }
   m.headDrift = head;
-  m.headRise = headUp;
+  m.headRise = Math.max(0, s.headY[addr] - s.headY[impact]) / s.S; // at impact only (user): rising during the turn is not counted
   m.hipSway = hip;
   m.trailHipTop = (s.tHipX[top] - s.tHipX[addr]) / s.S; // face-on: + = toward the target
 
@@ -381,8 +381,7 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   const list = metricsFor(view);
   const grades = {};
   for (const { key } of list) grades[key] = grade(key, m[key], profile);
-  const order = list.filter((x) => x.coach !== false).map((x) => x.key);
-  const priority = order.find((k) => grades[k] === 'work') || order.find((k) => grades[k] === 'ok' && !HEAD_ROWS.includes(k)) || null;
+  const focus = pickFocus(grades, view), priority = focus[0]?.key ?? null;
   const warnings = [];
   if (!sw.addressFound) warnings.push('No still address position found before this swing; takeaway numbers are less reliable.');
   if (m.downswingS > 0.7) warnings.push('The downswing took longer than 0.7 s. If this is a slow-motion video, set "Video speed" to how much it is slowed.');
@@ -390,7 +389,7 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   return {
     times: { address: T(addr), top: T(top), impact: T(impact), finish: T(fin), crossover: cross >= 0 ? T(cross) : null },
     idx: { addr, top, impact, fin, cross },
-    metrics: m, grades, priority, warnings,
+    metrics: m, grades, priority, focus, warnings,
   };
 }
 
@@ -539,8 +538,27 @@ export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'fron
 /* ---------- confidence: how much to trust what was measured ----------
  * 4 High, 3 Medium, 2 Low, 1 or less Not reliable. Each problem takes one step off. */
 export const CONF_NAMES = { 4: 'High', 3: 'Medium', 2: 'Low', 1: 'Not reliable' };
+/** The user's fundamentals, in priority order. The Work-on box shows the first two that are not on model. */
+export const FUNDAMENTALS = [
+  { n: 1, name: 'Hands low and in, so the trail hip clears away from the ball and makes space', rows: { behind: ['trailHipBack', 'trailHipBall'], front: ['takeawayDeg'] } },
+  { n: 2, name: 'Swing out with the hands low (semi-low for irons)', rows: { behind: ['insideDrop', 'pathOutDeg'], front: [] } },
+  { n: 3, name: 'Hip to over the shoulder, like throwing a heavy bag, for hand speed', rows: { behind: [], front: ['finishHigh', 'trailArmImpactDeg', 'trailArmSpeed'] } },
+];
+/** Up to two things to work on: fundamentals first (worst row of each), then any other coachable row graded Work. */
+export function pickFocus(grades, view) {
+  const out = [], used = new Set();
+  for (const f of FUNDAMENTALS) {
+    const rows = f.rows[view] || []; rows.forEach((k) => used.add(k));
+    const key = rows.find((k) => grades[k] === 'work') || rows.find((k) => grades[k] === 'ok');
+    if (key && out.length < 2) out.push({ fundamental: f.n, name: f.name, key });
+  }
+  for (const x of metricsFor(view)) {
+    if (out.length >= 2) break;
+    if (x.coach !== false && !used.has(x.key) && grades[x.key] === 'work') out.push({ fundamental: null, name: x.name, key: x.key });
+  }
+  return out;
+}
 const TIMING_ROWS = ['armsFirstMs', 'crossoverMs', 'trailArmSpeed'];
-const HEAD_ROWS = ['headRise', 'headDrift']; // only a Work-on cue when graded Work (user: some head movement is fine)
 const TRAIL_HIP_ROWS = ['trailHipBack', 'trailHipBall', 'trailHipTop'];
 export function confidence(s, sw, r, fixShare, view, fill = 1) {
   const { addr, top, impact } = sw, m = r.metrics, reasons = [], rows = {};
@@ -570,8 +588,7 @@ function applyConfidence(r, view) {
     if (r.grades[k] === 'na') continue;
     if (l <= 1) r.grades[k] = 'nr'; // Low (2) keeps its grade and is shown with a Low confidence tag
   }
-  const order = metricsFor(view).filter((x) => x.coach !== false).map((x) => x.key);
-  r.priority = order.find((k) => r.grades[k] === 'work') || order.find((k) => r.grades[k] === 'ok' && !HEAD_ROWS.includes(k)) || null;
+  r.focus = pickFocus(r.grades, view); r.priority = r.focus[0]?.key ?? null;
 }
 
 /**

@@ -85,7 +85,7 @@ export const PLAYBOOK = {
     feel: 'Low to high: the trail hand climbs up over the lead shoulder after the ball.',
   },
   headRise: {
-    fault: 'The head comes up before impact: the body rises out of the shot.',
+    fault: 'The head is higher at impact than at address: the body rises out of the shot.',
     drill: 'Quiet head: watch your shadow, or have a friend hold a club shaft lightly against the top of your head, and make 10 swings where the head stays put while the arms swing.',
     feel: 'The head stays level or drops a little as the spine tilts toward the ball; it never comes up.',
   },
