@@ -187,10 +187,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 </div></main>
 
+// Bump ?v= on both imports with every change to swing.js or playbook.js, so browsers never mix a new page with old cached code.
 <script type="module">
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics } from './swing.js';
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics } from './swing.js?v=36';
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=36';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
