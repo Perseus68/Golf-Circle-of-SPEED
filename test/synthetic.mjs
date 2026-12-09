@@ -41,7 +41,8 @@ export function makeSwing(o = {}) {
     };
     const shW = turn(shPk, o.shoulderTurn ?? 80, 0.16), hipW = turn(hipPk, 45, 0.09);
     const sway = (o.headSway ?? 0) * 0.2 * ease((t - tAddr) / (tImp - tAddr));
-    const nose = { x: 0.5 - sway, y: 0.24 };
+    const ky = ((o.headDrop ?? 0) - (o.headRise ?? 0)) * 0.2 * ease((t - tAddr) / (tImp - tAddr));
+    const nose = { x: 0.5 - sway, y: 0.24 + ky };
     const lS = { x: 0.5 + shW / 2, y: 0.33 }, tS = { x: 0.5 - shW / 2, y: 0.33 };
     const lH = { x: 0.5 + hipW / 2, y: 0.53 }, tH = { x: 0.5 - hipW / 2, y: 0.53 };
     // Trail elbow: straight while the hands are low, bends as they rise (or early with bendEarly).
@@ -57,7 +58,7 @@ export function makeSwing(o = {}) {
     if (t > tCross && !o.noElbowSwap) lE.x -= 0.16 * Math.min(1, (t - tCross) / 0.06);
     const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.9 }));
     const put = (i, p) => { lm[i] = { x: p.x, y: p.y, visibility: 0.95 }; };
-    put(0, nose); put(11, lS); put(12, tS); put(13, lE); put(14, tE); put(15, lW); put(16, tW);
+    put(0, nose); put(7, { x: nose.x + 0.03, y: nose.y - 0.01 }); put(8, { x: nose.x - 0.03, y: nose.y - 0.01 }); put(11, lS); put(12, tS); put(13, lE); put(14, tE); put(15, lW); put(16, tW);
     put(17, lW); put(18, tW); put(19, lW); put(20, tW); put(23, lH); put(24, tH);
     put(25, { x: lH.x, y: 0.7 }); put(26, { x: tH.x, y: 0.7 }); put(27, { x: 0.56, y: 0.88 }); put(28, { x: 0.44, y: 0.88 });
     if (hand === 'L') for (let k = 0; k < 33; k++) lm[k] = { ...lm[k], x: 1 - lm[k].x };
@@ -94,7 +95,7 @@ export function makeBehindSwing(o = {}) {
     const hx = 0.4 + (o.thrust ?? 0) * k;
     const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.9 }));
     const put = (j, p) => { lm[j] = { x: p.x, y: p.y, visibility: 0.95 } };
-    put(0, { x: 0.46, y: 0.24 });
+    put(0, { x: 0.46, y: 0.24 }); put(7, { x: 0.44, y: 0.23 }); put(8, { x: 0.44, y: 0.23 });
     put(11, { x: 0.42 + shW / 2, y: 0.33 }); put(12, { x: 0.42 - shW / 2, y: 0.33 });
     put(13, { x: (0.43 + h.x) / 2, y: (0.33 + h.y) / 2 }); put(14, { x: (0.41 + h.x) / 2, y: (0.33 + h.y) / 2 });
     put(15, { x: h.x + 0.005, y: h.y }); put(16, { x: h.x - 0.005, y: h.y + 0.01 }); put(17, lm[15]); put(18, lm[16]); put(19, lm[15]); put(20, lm[16]);

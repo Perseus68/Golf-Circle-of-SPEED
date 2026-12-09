@@ -1,4 +1,4 @@
-export const VERSION = 37; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
+export const VERSION = 38; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
 // Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
 // Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
 //
@@ -24,7 +24,8 @@ export const PROFILE = {
   circleWidth:   { good: 2.0, ok: 1.5, better: 'high' }, // face-on width of the hand circle, top to finish, torso lengths. Estimate: tune on real swings
   circleRound:   { good: 0.12, ok: 0.2, better: 'low' }, // how far the hand path strays from a true circle, top to just after impact (share of its radius). Estimate
   finishHigh:    { good: 0.2, ok: 0,   better: 'high' }, // hands at the finish, torso lengths above the lead shoulder
-  headDrift:     { good: 0.15, ok: 0.25, better: 'low' }, // torso lengths
+  headDrift:     { good: 0.20, ok: 0.30, better: 'low' }, // torso lengths: biggest sideways or upward head move, address to impact; a drop is allowed (user: spine tilt toward the ball)
+  headRise:      { good: 0.05, ok: 0.10, better: 'low' }, // torso lengths the head comes up, address to impact
   hipSway:       { good: 0.20, ok: 0.35, better: 'low' }, // torso lengths
   shoulderLoad:  { good: 0.55, ok: 0.75, better: 'low' }, // shoulder width at the top / at address (smaller = more turned, loaded)
   trailArmImpactDeg: { good: 160, ok: 145, better: 'high' }, // trail elbow just after impact (180 = fully extended)
@@ -62,8 +63,10 @@ export const METRICS_FRONT = [
     cue: 'The trail arm rotates over the lead arm just after impact (read from the hand points; an estimate).' },
   { key: 'finishHigh',    name: 'Hands swing up over the lead shoulder', unit: ' torso lengths',
     cue: 'After impact the hands reach a high point over the lead shoulder before folding; the final finish can be lower.' },
-  { key: 'headDrift',     name: 'Head stays steady', unit: ' torso lengths',
-    cue: 'The body stabilises: head stays in place while the arms swing.' },
+  { key: 'headRise',      name: 'Head does not rise', unit: ' torso lengths',
+    cue: 'The head does not come up before impact; it may drop a little as the spine tilts toward the ball.' },
+  { key: 'headDrift',     name: 'Head does not move too much', unit: ' torso lengths',
+    cue: 'Some head movement is fine; a big move sideways or up is not. A drop toward the ball is allowed.' },
   { key: 'circleWidth', name: 'Wide hand circle', unit: ' torso lengths', coach: false,
     cue: 'Face-on, how wide the hands travel from the top to the finish (an estimate, scored only).' },
   { key: 'circleRound', name: 'Round hand circle', unit: '', coach: false,
@@ -89,8 +92,10 @@ export const METRICS_BEHIND = [
     cue: 'From behind, the trail hip clears back, away from the ball, on the way to the top: it is the post you turn around.' },
   { key: 'trailHipBall', name: 'Trail hip stays off the ball at impact', unit: ' torso lengths', coach: false,
     cue: 'From behind, the trail hip does not move toward the ball by impact; the circle of speed keeps it back (scored only).' },
-  { key: 'headDrift', name: 'Head stays steady', unit: ' torso lengths',
-    cue: 'The body stabilises: head stays in place while the arms swing.' },
+  { key: 'headRise', name: 'Head does not rise', unit: ' torso lengths',
+    cue: 'The head does not come up before impact; it may drop a little as the spine tilts toward the ball.' },
+  { key: 'headDrift', name: 'Head does not move too much', unit: ' torso lengths',
+    cue: 'Some head movement is fine; a big move sideways or up is not. A drop toward the ball is allowed.' },
 ];
 export const metricsFor = (view) => (view === 'behind' ? METRICS_BEHIND : METRICS_FRONT);
 export const METRICS = METRICS_FRONT;
@@ -117,6 +122,7 @@ export function canon(lm, hand = 'R', ar = 1) { // ar = video width / height: x 
   const L = flip ? RIGHT : LEFT, T = flip ? LEFT : RIGHT;
   const p = {
     nose: P(0),
+    head: lm.length > 8 ? mid(P(7), P(8)) : P(0), // middle of the ears: the nose swings around as the head turns
     lS: P(L.sh), lE: P(L.el), lW: P(L.wr), lH: P(L.hip), lA: P(L.ank),
     tS: P(T.sh), tE: P(T.el), tW: P(T.wr), tH: P(T.hip), tA: P(T.ank),
   };
@@ -153,7 +159,7 @@ export function series(frames, hand = 'R', ar = 1) {
     hx: pick((p) => p.hands.x), hy: pick((p) => p.hands.y),
     lWx: pick((p) => p.lW.x), lWy: pick((p) => p.lW.y),
     tWx: pick((p) => p.tW.x), tWy: pick((p) => p.tW.y),
-    noseX: pick((p) => p.nose.x), noseY: pick((p) => p.nose.y),
+    noseX: pick((p) => p.nose.x), noseY: pick((p) => p.nose.y), headX: pick((p) => p.head.x), headY: pick((p) => p.head.y),
     hipX: pick((p) => p.hipM.x), hipY: pick((p) => p.hipM.y), tHipX: pick((p) => p.tH.x), lHipX: pick((p) => p.lH.x),
     shW: pick((p) => Math.abs(p.lS.x - p.tS.x)), hipW: pick((p) => Math.abs(p.lH.x - p.tH.x)),
     elbow: pick((p) => angleAt(p.tS, p.tE, p.tW)), leadElbow: pick((p) => angleAt(p.lS, p.lE, p.lW)),
@@ -342,12 +348,14 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   m.circleRadius = fit ? fit.r / s.S : null;
 
   // 6-7. Stability from address to impact.
-  let head = 0, hip = 0;
+  let head = 0, hip = 0, headUp = 0;
   for (let i = addr; i <= impact; i++) {
-    head = Math.max(head, Math.hypot(s.noseX[i] - s.noseX[addr], s.noseY[i] - s.noseY[addr]) / s.S);
+    const dx = s.headX[i] - s.headX[addr], up = Math.max(0, s.headY[addr] - s.headY[i]); // a drop (down) is left out
+    head = Math.max(head, Math.hypot(dx, up) / s.S); headUp = Math.max(headUp, up / s.S);
     hip = Math.max(hip, Math.abs(s.hipX[i] - s.hipX[addr]) / s.S);
   }
   m.headDrift = head;
+  m.headRise = headUp;
   m.hipSway = hip;
   m.trailHipTop = (s.tHipX[top] - s.tHipX[addr]) / s.S; // face-on: + = toward the target
 
@@ -363,16 +371,22 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   { const lo = Math.max(0, addr - 3), hi = Math.min(s.n - 1, addr + 3), ref = [];
     for (let i = lo; i <= hi; i++) { const p = s.raw[i]; ref.push(view === 'behind' ? p.torso / 0.28 : (dist(p.lH, p.lA) + dist(p.tH, p.tA)) / 2 / 0.47) }
     const hgt = median(ref); m.perHeight = hgt > 0 ? s.S / hgt : null; }
+  // Real frames per second: in the fast part of the downswing the hands never stop, so a frame where they barely move is a
+  // repeat (slow-motion copies of a normal video, or a screen recording). Real fps = fps seen x share of frames that moved.
+  { const a = Math.round(top + 0.3 * (impact - top)), steps = [];
+    for (let i = Math.max(a, 1); i <= impact; i++) steps.push(dist(s.raw[i].hands, s.raw[i - 1].hands));
+    if (steps.length >= 4) { const avg = steps.reduce((x, y) => x + y, 0) / steps.length; m.realFps = s.fps * steps.filter((d) => d > 0.15 * avg).length / steps.length; }
+    else m.realFps = s.fps; }
   if (view === 'behind') measureBehind(s, sw, m);
   const list = metricsFor(view);
   const grades = {};
   for (const { key } of list) grades[key] = grade(key, m[key], profile);
   const order = list.filter((x) => x.coach !== false).map((x) => x.key);
-  const priority = order.find((k) => grades[k] === 'work') || order.find((k) => grades[k] === 'ok') || null;
+  const priority = order.find((k) => grades[k] === 'work') || order.find((k) => grades[k] === 'ok' && !HEAD_ROWS.includes(k)) || null;
   const warnings = [];
   if (!sw.addressFound) warnings.push('No still address position found before this swing; takeaway numbers are less reliable.');
   if (m.downswingS > 0.7) warnings.push('The downswing took longer than 0.7 s. If this is a slow-motion video, set "Video speed" to how much it is slowed.');
-  if (s.fps < 50) warnings.push(`Only about ${Math.round(s.fps)} frames per second were available; timing numbers are rough. Film in slow motion (120 or 240 fps).`);
+  if (m.realFps < 100) warnings.push(`This clip has about ${Math.round(m.realFps)} real frames per second in the downswing${m.realFps < 0.8 * s.fps ? ' (the slow-motion copy repeats frames)' : ''}. Impact and timing are rough; film at 120 or 240 fps.`);
   return {
     times: { address: T(addr), top: T(top), impact: T(impact), finish: T(fin), crossover: cross >= 0 ? T(cross) : null },
     idx: { addr, top, impact, fin, cross },
@@ -526,6 +540,7 @@ export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'fron
  * 4 High, 3 Medium, 2 Low, 1 or less Not reliable. Each problem takes one step off. */
 export const CONF_NAMES = { 4: 'High', 3: 'Medium', 2: 'Low', 1: 'Not reliable' };
 const TIMING_ROWS = ['armsFirstMs', 'crossoverMs', 'trailArmSpeed'];
+const HEAD_ROWS = ['headRise', 'headDrift']; // only a Work-on cue when graded Work (user: some head movement is fine)
 const TRAIL_HIP_ROWS = ['trailHipBack', 'trailHipBall', 'trailHipTop'];
 export function confidence(s, sw, r, fixShare, view, fill = 1) {
   const { addr, top, impact } = sw, m = r.metrics, reasons = [], rows = {};
@@ -539,7 +554,8 @@ export function confidence(s, sw, r, fixShare, view, fill = 1) {
   if (s.S / fill < 0.08) { lvl -= 1; reasons.push('You are very small in the frame; move the camera closer or crop to the golfer.'); } // only when really tiny: the hands-lost share already counts ordinary tracking trouble
   // Impact check: at impact the hands must be back down near where they were at address.
   if (Math.abs(s.hy[impact] - s.hy[addr]) > 0.5 * s.S) { lvl = Math.min(lvl, 1); reasons.push('The impact frame could not be found reliably (the hands were not back down near address).'); }
-  if (s.fps < 50) for (const k of TIMING_ROWS) rows[k] = -1;
+  const fpsReal = m.realFps ?? s.fps;
+  if (fpsReal < 100) for (const k of [...TIMING_ROWS, 'pathOutDeg']) rows[k] = -1; // too few real frames to place impact well
   if (view === 'behind') { // the lead hip never gets closer to the ball in the downswing; if it seems to, the hip labels are mixed up
     if ((s.lHipX[impact] - s.lHipX[top]) / s.S > 0.05) { for (const k of TRAIL_HIP_ROWS) rows[k] = -9; reasons.push('Trail hip rows: the tracker mixed up your two hips.'); }
     else if (m.trailHipBack >= 0.15 && m.leadHipTop > 0.05) { for (const k of TRAIL_HIP_ROWS) rows[k] = -1; reasons.push('Hip rows: the two hips disagree in the backswing, so one may be mislabelled.'); }
@@ -555,7 +571,7 @@ function applyConfidence(r, view) {
     if (l <= 1) r.grades[k] = 'nr'; // Low (2) keeps its grade and is shown with a Low confidence tag
   }
   const order = metricsFor(view).filter((x) => x.coach !== false).map((x) => x.key);
-  r.priority = order.find((k) => r.grades[k] === 'work') || order.find((k) => r.grades[k] === 'ok') || null;
+  r.priority = order.find((k) => r.grades[k] === 'work') || order.find((k) => r.grades[k] === 'ok' && !HEAD_ROWS.includes(k)) || null;
 }
 
 /**

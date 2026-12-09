@@ -313,3 +313,22 @@ test('slice check: trail hip moving toward the ball by impact is a behind-view s
   assert.ok(sliceCheck({ trailHipBall: 0.15 }, { trailHipBall: 'work' }).some((c) => /Trail hip moves toward the ball/.test(c.name)));
   assert.ok(!sliceCheck({ trailHipBall: 0.02 }, { trailHipBall: 'good' }).some((c) => /Trail hip moves toward the ball/.test(c.name)));
 });
+
+test('frame rate: a 240 fps swing with each frame repeated 4 times reads about 60 real fps and warns', () => {
+  const { frames } = makeSwing({ fps: 240 });
+  const rep = frames.map((f, i) => ({ ...f, lm: frames[i - (i % 4)].lm.map((k) => ({ ...k })) }));
+  const sw = analyzeRun(rep, { hand: 'R' }).swings[0];
+  assert.ok(sw.metrics.realFps > 45 && sw.metrics.realFps < 80, String(sw.metrics.realFps));
+  assert.ok(sw.warnings.some((w) => /real frames per second/.test(w)));
+  const clean = analyzeRun(makeSwing({ fps: 240 }).frames, { hand: 'R' }).swings[0];
+  assert.ok(clean.metrics.realFps > 200, String(clean.metrics.realFps));
+  assert.ok(!clean.warnings.some((w) => /real frames per second/.test(w)));
+});
+
+test('head: a 3 in drop toward the ball at impact is on model, a 3 in rise is Work', () => {
+  const drop = analyzeRun(makeSwing({ headDrop: 0.15 }).frames, { hand: 'R' }).swings[0];
+  assert.equal(drop.grades.headRise, 'good'); assert.equal(drop.grades.headDrift, 'good');
+  const rise = analyzeRun(makeSwing({ headRise: 0.15 }).frames, { hand: 'R' }).swings[0];
+  assert.equal(rise.grades.headRise, 'work');
+  assert.notEqual(rise.priority, 'headDrift');
+});
