@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeRun, setupCheck } from '../swing.js';
+import { analyzeRun, setupCheck, clubMetrics } from '../swing.js';
 import { makeSwing } from './synthetic.mjs';
 
 const one = (o) => { const { frames, times } = makeSwing(o); const r = analyzeRun(frames, { hand: o?.hand ?? 'R' }); return { r, times, frames }; };
@@ -198,4 +198,11 @@ test('power move: trail arm straightening speed is measured, and higher when the
   const a = one({}).r.swings[0].metrics, b = one({ bentImpact: true }).r.swings[0].metrics;
   assert.ok(a.trailArmSpeed > 0, String(a.trailArmSpeed));
   assert.ok(a.trailArmSpeed > (b.trailArmSpeed ?? -Infinity), `${a.trailArmSpeed} vs ${b.trailArmSpeed}`);
+});
+
+test('clubhead tracer is not shown from behind (it locks onto grass and legs there)', () => {
+  const rows = Array.from({ length: 40 }, (_, i) => ({ t: i / 30, club: { x: 0.5 + 0.01 * i, y: 0.5 }, lm: null }));
+  const c = clubMetrics(rows, { addr: 0, top: 10, impact: 20, fin: 30 }, { view: 'behind' });
+  assert.equal(c.ok, false);
+  assert.equal(c.reason, 'behind');
 });
