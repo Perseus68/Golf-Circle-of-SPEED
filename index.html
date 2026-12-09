@@ -209,7 +209,7 @@ $('#height').addEventListener('change', (e) => { const v = parseFloat(e.target.v
 $('#hunit').addEventListener('change', (e) => { settings.hunit = e.target.value; saveSettings(); showHeight() });
 for (const k of ['view', 'hand', 'club', 'slow', 'detail', 'coach', 'olUrl', 'olModel']) { $('#' + k).value = settings[k] ?? ''; $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.value; localStorage.setItem(SKEY, JSON.stringify(settings)); if (k === 'view') tip(); if (k === 'coach' || k === 'olUrl') coachUi() }) }
 const TIPS = { front: 'Phone on a tripod facing you, at hand height, 3 to 4 m away, whole body and club in frame.', behind: 'Phone on a tripod behind you, on the line through your hands, pointing at the target, at hand height.' };
-function tip() { $('#dropTip').textContent = TIPS[settings.view] + ' Slow motion (120 or 240 fps) gives the best timing. One clip can hold several swings. Not measured from this view: ' + notMeasured(settings.view).join(', ').toLowerCase() + (settings.view === 'behind' ? ', plus arm bends and ball position' : ', plus clubhead path') + '.' }
+function tip() { $('#dropTip').textContent = TIPS[settings.view] + ' Slow motion (120 or 240 fps) gives the best timing. One clip can hold several swings. Not measured from this view: ' + notMeasured(settings.view).join(', ').toLowerCase() + (settings.view === 'behind' ? ', plus arm bends, ball position and clubhead speed' : '') + '.' }
 tip();
 
 function renderPlaybook() {
@@ -609,7 +609,7 @@ function renderScore(sw) {
   if (!p) { el.className = 'prio good'; el.innerHTML = `<b>Every cue is on model</b><span class="muted">Keep grooving it, and film again next session to check the trend.</span>` }
   else { el.className = 'prio'; el.innerHTML = `<b>Work on: ${esc(pm.name.toLowerCase())}</b><span>${esc(pm.cue)}</span>` }
   const miss = notMeasured(clip.view), other = clip.view === 'behind' ? 'face-on' : 'behind';
-  const missTxt = `<div class="note" style="margin-top:8px">Not measured from this view (film ${other} for these): ${esc(miss.join(', ').toLowerCase())}${clip.view === 'behind' ? ', arm bends and ball position' : ', clubhead path'}.</div>`;
+  const missTxt = `<div class="note" style="margin-top:8px">Not measured from this view (film ${other} for these): ${esc(miss.join(', ').toLowerCase())}${clip.view === 'behind' ? ', arm bends, ball position and clubhead speed' : ''}.</div>`;
   const sl = sliceCheck(m, g), sb = $('#slice'); sb.classList.remove('hide');
   sb.innerHTML = `<h3 style="margin-bottom:6px">Slice check</h3>` + (sl.length ? `<ul style="margin:0;padding-left:20px">${sl.map((c) => `<li>${esc(c.name)}</li>`).join('')}</ul>` : `<span class="muted">None of the slice causes the app can see in this view showed up.</span>`) + missTxt;
   if (sw.warnings.length) { $('#setupNotes').innerHTML = [...clip.notes, ...sw.warnings].map((n) => `<div class="warn">${esc(n)}</div>`).join(''); $('#setupNotes').classList.remove('hide') }
@@ -628,7 +628,7 @@ function armFacts(m) {
 }
 function clubFacts(sw) {
   const C = sw.club; $('#lgClub')?.classList.toggle('hide', !C?.ok);
-  if (!C?.ok) return `<span>Clubhead <b>not tracked</b> <span class="note">(${sw.run?.frames?.cameraMoved ? 'the camera moved' : 'needs slow motion and a steady camera'})</span></span>`;
+  if (!C?.ok) return `<span>Clubhead <b>not tracked</b> <span class="note">(${C?.reason === 'behind' ? 'not from behind yet: film face-on for clubhead speed' : sw.run?.frames?.cameraMoved ? 'the camera moved' : 'needs slow motion and a steady camera'})</span></span>`;
   const h = +settings.height, mph = h && C.maxSpeed ? C.maxSpeed * .28 * h / 100 * 2.237 : null;
   const sp = mph ? r0(mph) + ' mph' : r0(C.maxSpeed * 10) / 10 + ' torso/s';
   const when = C.maxMs == null ? '–' : Math.abs(C.maxMs) < 10 ? 'at impact' : C.maxMs > 0 ? `${r0(C.maxMs)} ms after impact` : `${r0(-C.maxMs)} ms before impact`;

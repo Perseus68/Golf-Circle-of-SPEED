@@ -456,6 +456,9 @@ export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'fron
  */
 export function clubMetrics(rows, sw, { hand = 'R', view = 'front', S = 0.25 } = {}) {
   const flip = hand === 'L', n = rows.length;
+  // From behind, the club points almost straight at the camera for much of the swing, so the shaft finder locks onto
+  // grass, legs or the arms and draws a zigzag. Tested on two behind clips: both junk. Don't show it there.
+  if (view === 'behind') return { ok: false, reason: 'behind', coverage: 0, pts: [], ballPos: null };
   // Keep only points that sit about one club length from the (cleaned) hands, and the same length every frame:
   // a real clubhead does, while moving grass, trees or a shaking camera do not.
   const reach = rows.map((r) => {
