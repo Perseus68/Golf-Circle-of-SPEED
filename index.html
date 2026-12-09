@@ -802,6 +802,18 @@ const inClaude = typeof claude !== 'undefined';
 const canTab = !!navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && typeof MediaRecorder !== 'undefined';
 if (canTab) $('#tabBox').classList.remove('hide'); else if (inClaude) $('#tabNote').classList.remove('hide');
 let tabStop = null;
+// Finish the recording, then always release the camera or shared screen so the browser's sharing bar goes away.
+// If the recorder already stopped (the share was ended from the browser bar), don't wait for an onstop that never comes.
+async function endCapture(rec, stream) {
+  try { if (rec.state !== 'inactive') await new Promise((r) => { rec.onstop = r; rec.stop(); setTimeout(r, 2000) }) } catch (e) { }
+  releaseStream(stream);
+}
+function releaseStream(stream) {
+  (stream || activeStream)?.getTracks().forEach((x) => { try { x.stop() } catch (e) { } });
+  if (!stream || stream === activeStream) activeStream = null;
+  if (vid.srcObject) { vid.pause(); vid.srcObject = null }
+}
+let activeStream = null;
 async function analyzeTab() {
   let ctrl = null; try { if (window.CaptureController) { ctrl = new CaptureController(); ctrl.setFocusBehavior?.('no-focus-change') } } catch (e) { ctrl = null }
   const opts = { video: { frameRate: 60 }, audio: false, selfBrowserSurface: 'exclude', preferCurrentTab: false }; if (ctrl) opts.controller = ctrl;
@@ -809,6 +821,7 @@ async function analyzeTab() {
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#tabStop').classList.remove('hide');
   ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#viewAsk', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
   clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height);
+  activeStream = stream;
   vid.removeAttribute('src'); vid.srcObject = stream; await vid.play().catch(() => { });
   const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
   const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 8e6 } : {}), chunks = [];
@@ -823,8 +836,7 @@ async function analyzeTab() {
     tick();
   });
   tabStop = null; $('#tabStop').classList.add('hide');
-  await new Promise((r) => { rec.onstop = r; rec.stop() });
-  stream.getTracks().forEach((x) => x.stop()); vid.pause(); vid.srcObject = null;
+  await endCapture(rec, stream);
   const blob = new Blob(chunks, { type: type || 'video/webm' });
   if (!blob.size) { status('Nothing was recorded. Try sharing the tab again.'); $('#drop').classList.remove('hide'); return }
   await analyze(new File([blob], 'shared-tab.webm', { type: blob.type }), undefined, { playThrough: true });
@@ -844,6 +856,7 @@ async function analyzeLive() {
   ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#viewAsk', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
   clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height);
   if (vid.src) URL.revokeObjectURL(vid.src);
+  activeStream = stream;
   vid.removeAttribute('src'); vid.srcObject = stream; await vid.play().catch(() => { });
   await new Promise((r) => { if (vid.videoWidth) r(); else vid.onloadedmetadata = r; setTimeout(r, 2000) });
   $('#stage').classList.toggle('tall', vid.videoHeight > vid.videoWidth); sizeOverlay();
@@ -882,14 +895,13 @@ async function analyzeLive() {
     tick();
   });
   tabStop = null; $('#tabStop').classList.add('hide');
-  await new Promise((r) => { rec.onstop = r; rec.stop() });
-  stream.getTracks().forEach((x) => x.stop()); vid.pause(); vid.srcObject = null;
+  await endCapture(rec, stream);
   const blob = new Blob(chunks, { type: type || 'video/webm' });
   if (!blob.size) { status('Nothing was recorded. Try again.'); $('#drop').classList.remove('hide'); return }
   await analyze(new File([blob], 'browser-recording.' + (/mp4/.test(type) ? 'mp4' : 'webm'), { type: blob.type }), 1, { playThrough: true });
 }
-$('#liveBtn').addEventListener('click', () => analyzeLive().catch((err) => { console.error(err); status(err.message); $('#tabStop').classList.add('hide') }));
-$('#tabBtn').addEventListener('click', () => analyzeTab().catch((err) => { console.error(err); status(err.message); $('#tabStop').classList.add('hide') }));
+$('#liveBtn').addEventListener('click', () => analyzeLive().catch((err) => { console.error(err); releaseStream(); status(err.message); $('#tabStop').classList.add('hide') }));
+$('#tabBtn').addEventListener('click', () => analyzeTab().catch((err) => { console.error(err); releaseStream(); status(err.message); $('#tabStop').classList.add('hide') }));
 $('#tabStop').addEventListener('click', () => tabStop && tabStop());
 
 /* ---------- history ---------- */
