@@ -221,3 +221,36 @@ test('any hips shooting out past the target is a warning and flags over the top'
   assert.ok(sliceCheck({ earlyExt: 0.16 }, { earlyExt: 'work' }).some((c) => /Hips shoot/.test(c.name)));
   assert.ok(!sliceCheck({ earlyExt: 0.07 }, { earlyExt: 'good' }).some((c) => /Hips shoot/.test(c.name)));
 });
+
+test('confidence: a clean swing is High and keeps its grades', () => {
+  const { r } = one({});
+  const sw = r.swings[0];
+  assert.equal(sw.confidence.name, 'High');
+  assert.ok(!Object.values(sw.grades).some((g) => g === 'low' || g === 'nr'));
+});
+
+test('confidence: hands lost in most of the swing makes it Not reliable, with no Work-on cue', () => {
+  const { frames, times } = makeSwing({});
+  frames.forEach((f, i) => { if (f.t > times.address && f.t < times.impact + 0.4 && i % 3) { f.lm[15].visibility = 0.05; f.lm[16].visibility = 0.05 } });
+  const sw = analyzeRun(frames, { hand: 'R' }).swings[0];
+  assert.equal(sw.confidence.name, 'Not reliable');
+  assert.ok(Object.values(sw.grades).every((g) => g === 'nr' || g === 'na'));
+  assert.equal(sw.priority, null);
+});
+
+test('backup address: tracker wobble at address still finds the start of the takeaway', () => {
+  const { frames, times } = makeSwing({});
+  frames.forEach((f) => { if (f.t < times.address) { const w = 0.004 * Math.sin(f.t * 2 * Math.PI * 30); for (const k of [15, 16, 17, 18, 19, 20, 21, 22]) f.lm[k].x += w } });
+  const sw = analyzeRun(frames, { hand: 'R' }).swings[0];
+  assert.ok(sw.confidence.reasons.some((x) => /estimated/.test(x)), sw.confidence.reasons.join(' | '));
+  assert.ok(Math.abs(sw.times.address - times.address) < 0.1, `address ${sw.times.address} vs ${times.address}`);
+});
+
+test('hip-swap guard swaps mixed-up hip labels back', async () => {
+  const { fixHipSwaps } = await import('../swing.js');
+  const { frames } = makeSwing({});
+  const k = 50, a = { ...frames[k].lm[23] }, b = { ...frames[k].lm[24] };
+  frames[k].lm[23] = b; frames[k].lm[24] = a;
+  fixHipSwaps(frames);
+  assert.ok(Math.abs(frames[k].lm[23].x - a.x) < 1e-9);
+});

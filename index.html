@@ -36,7 +36,7 @@ label{display:block;font-size:14px;color:var(--sub)}label>input,label>select{mar
 .form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:12px;align-items:end}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
 .pill{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;color:#fff;white-space:nowrap}
-.good{background:var(--ok)}.ok{background:var(--warn);color:#10231a}.work{background:var(--bad)}.na{background:var(--line);color:var(--ink)}
+.good{background:var(--ok)}.ok{background:var(--warn);color:#10231a}.work{background:var(--bad)}.na{background:var(--line);color:var(--ink)}.low{background:#9aa3a0}.nr{background:var(--line);color:var(--ink);border:1px dashed #888}.met.lowv .v{color:#9aa3a0}
 .vid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;align-items:start}
 .stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9}
 .stage.tall{aspect-ratio:9/12}
@@ -568,7 +568,7 @@ function selectSwing(i) {
 }
 
 /* ---------- scorecard ---------- */
-const GRADE = { good: 'On model', ok: 'Close', work: 'Work on this', na: 'Not measured' };
+const GRADE = { good: 'On model', ok: 'Close', work: 'Work on this', na: 'Not measured', low: 'Low confidence', nr: 'Not reliable' };
 function fmtVal(key, v) {
   if (v == null || !Number.isFinite(v)) return '–';
   if (/Drift|Sway|Drop|Open|Ext|Load|High|circle|Hip/.test(key)) return r2(v);
@@ -590,8 +590,8 @@ const EXPLAIN = {
   hipSway: (v) => `Hips slid ${r2(v)} torso lengths from address to impact.`,
   insideDrop: (v) => v >= 0 ? `At hip height the hands came down ${r2(v)} torso lengths inside where they went up.` : `At hip height the hands came down ${r2(-v)} torso lengths outside where they went up (over the top).`,
   pathOutDeg: (v) => `From hip height to impact the hands travelled out toward the ball at ${r0(v)}° from straight down.`,
-  shoulderOpen: (v) => `Shoulders were ${r2(Math.max(0, v))} torso lengths more open at impact than at address.`,
-  hipOpen: (v) => `Hips were ${r2(Math.max(0, v))} torso lengths more open at impact than at address.`,
+  shoulderOpen: (v) => `Shoulders were ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'more' : 'less'} open at impact than at address.`,
+  hipOpen: (v) => `Hips were ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'more' : 'less'} open at impact than at address.`,
   earlyExt: (v) => `Hips moved ${r2(v)} torso lengths toward the ball before impact.`,
   trailHipBack: (v) => `By the top the trail hip moved ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'back, away from' : 'toward'} the ball. Reads best with the camera straight down the line.`,
   trailHipBall: (v) => `By impact the trail hip moved ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'toward' : 'away from'} the ball. Reads best with the camera straight down the line.`,
@@ -599,24 +599,27 @@ const EXPLAIN = {
 };
 function renderScore(sw) {
   const m = sw.metrics, g = sw.grades, METRICS = metricsFor(clip.view);
-  $('#mets').innerHTML = METRICS.map(({ key, name, unit, cue }) => {
-    const v = m[key], gr = g[key];
-    const why = v == null ? (key === 'crossoverMs' ? 'The trail hand never passed the lead hand on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
-    return `<div class="met"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span></div><div class="v">${fmtVal(key, v)}<span class="note">${v == null ? '' : esc(unit)}</span></div><div class="c">${esc(why)} Target ${esc(targetText(key))}. ${esc(cue)}</div></div>`;
+  const C = sw.confidence;
+  const confBox = C ? `<div class="met"><div><b>Confidence: ${esc(C.name)}</b></div><div class="c">${C.reasons.length ? esc(C.reasons.join(' ')) : 'The tracker saw the whole swing clearly.'}${C.level <= 2 ? ' Grey or blank rows are not graded.' : ''}</div></div>` : '';
+  $('#mets').innerHTML = confBox + METRICS.map(({ key, name, unit, cue }) => {
+    const gr = g[key], v = gr === 'nr' ? null : m[key];
+    const why = gr === 'nr' ? 'Not reliable in this clip: ' + (C?.reasons.join(' ') || '') : v == null ? (key === 'crossoverMs' ? 'The trail hand never passed the lead hand on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
+    return `<div class="met${gr === 'low' ? ' lowv' : ''}"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span></div><div class="v">${fmtVal(key, v)}<span class="note">${v == null ? '' : esc(unit)}</span></div><div class="c">${esc(why)} Target ${esc(targetText(key))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
   $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${clubFacts(sw)}${armFacts(m)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
   $('#scoreCard').classList.remove('hide');
   const p = sw.priority, pm = METRICS.find((x) => x.key === p);
   const el = $('#prio'); el.classList.remove('hide');
-  if (!p) { el.className = 'prio good'; el.innerHTML = `<b>Every cue is on model</b><span class="muted">Keep grooving it, and film again next session to check the trend.</span>` }
+  if (!p && C && C.level <= 2) { el.className = 'prio'; el.innerHTML = `<b>Not enough to go on in this clip</b><span class="muted">${esc(C.reasons.join(' '))}</span>` }
+  else if (!p) { el.className = 'prio good'; el.innerHTML = `<b>Every cue is on model</b><span class="muted">Keep grooving it, and film again next session to check the trend.</span>` }
   else { el.className = 'prio'; el.innerHTML = `<b>Work on: ${esc(pm.name.toLowerCase())}</b><span>${esc(pm.cue)}</span>` }
   const miss = notMeasured(clip.view), other = clip.view === 'behind' ? 'face-on' : 'behind';
   const missTxt = `<div class="note" style="margin-top:8px">Not measured from this view (film ${other} for these): ${esc(miss.join(', ').toLowerCase())}${clip.view === 'behind' ? ', arm bends, ball position and clubhead speed' : ''}.</div>`;
   const sl = sliceCheck(m, g), sb = $('#slice'); sb.classList.remove('hide');
   sb.innerHTML = `<h3 style="margin-bottom:6px">Slice check</h3>` + (sl.length ? `<ul style="margin:0;padding-left:20px">${sl.map((c) => `<li>${esc(c.name)}</li>`).join('')}</ul>` : `<span class="muted">None of the slice causes the app can see in this view showed up.</span>`) + missTxt;
   if (sw.warnings.length) { $('#setupNotes').innerHTML = [...clip.notes, ...sw.warnings].map((n) => `<div class="warn">${esc(n)}</div>`).join(''); $('#setupNotes').classList.remove('hide') }
-  const pw = $('#power'), pg = (k) => ({ good: 'On model', ok: 'Close', work: 'Work on this' }[g[k]] || '–');
+  const pw = $('#power'), pg = (k) => (GRADE[g[k]] || '–');
   if (clip.view === 'front' && (m.trailArmSpeed != null || m.trailArmImpactDeg != null)) {
     pw.classList.remove('hide');
     pw.innerHTML = `<h3 style="margin-bottom:4px">Power move: the trail arm</h3><span>Straightens at <b>${m.trailArmSpeed == null ? '–' : r0(m.trailArmSpeed) + '°/s'}</b> (${pg('trailArmSpeed')}) and reaches <b>${m.trailArmImpactDeg == null ? '–' : r0(m.trailArmImpactDeg) + '°'}</b> just after impact (${pg('trailArmImpactDeg')}).</span><br><span class="note">The trail arm pushing straight through the ball is the power, not lag or firing the hips. Speed target is a first estimate.</span>`;

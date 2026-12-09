@@ -36,7 +36,7 @@ export const PROFILE = {
   ballPos:       { good: [-0.15, 1.0], ok: [-0.3, 1.25], better: 'range' }, // clubhead at address: 0 = middle of the stance, 1 = under the lead shoulder (driver: middle to just inside the lead shoulder)
   earlyExt:      { good: 0.13, ok: 0.13, better: 'low' }, // hips moved toward the ball, address to impact. No 'close' band: any shooting out is a fault (user). User's clips: good form 0.07 and 0.12, hips shooting out 0.16
   trailHipBack:  { good: 0.03, ok: -0.05, better: 'high' }, // behind: trail hip moved away from the ball, address to top. First guess
-  trailHipBall:  { good: 0.08, ok: 0.15, better: 'low' }, // behind: trail hip moved toward the ball, address to impact. First guess
+  trailHipBall:  { good: 0.05, ok: 0.05, better: 'low' }, // behind: trail hip moved toward the ball, address to impact. First guess
   trailHipTop:   { good: 0.03, ok: -0.05, better: 'high' }, // face-on: trail hip moved toward the target, address to top (an early sway away is allowed). First guess
   // Detection settings
   minPeakSpeed: 6,    // torso lengths per second: slower hand peaks are not counted as swings
@@ -153,7 +153,7 @@ export function series(frames, hand = 'R') {
     lWx: pick((p) => p.lW.x), lWy: pick((p) => p.lW.y),
     tWx: pick((p) => p.tW.x), tWy: pick((p) => p.tW.y),
     noseX: pick((p) => p.nose.x), noseY: pick((p) => p.nose.y),
-    hipX: pick((p) => p.hipM.x), hipY: pick((p) => p.hipM.y), tHipX: pick((p) => p.tH.x),
+    hipX: pick((p) => p.hipM.x), hipY: pick((p) => p.hipM.y), tHipX: pick((p) => p.tH.x), lHipX: pick((p) => p.lH.x),
     shW: pick((p) => Math.abs(p.lS.x - p.tS.x)), hipW: pick((p) => Math.abs(p.lH.x - p.tH.x)),
     elbow: pick((p) => angleAt(p.tS, p.tE, p.tW)), leadElbow: pick((p) => angleAt(p.lS, p.lE, p.lW)),
     lHx: pick((p) => p.lHd.x), tHx: pick((p) => p.tHd.x),
@@ -226,10 +226,18 @@ export function findSwings(s, profile = PROFILE) {
       return i - a >= 2 && still >= 0.8 * (i - a + 1);
     };
     while (addr > 0 && s.t[top] - s.t[addr] < 6) { if (settled(addr)) { found = true; break; } addr--; }
-    if (!found) addr = idxAt(s, s.t[top] - 1.0);
+    let estimated = false;
+    if (!found) { // Backup: the start of the takeaway. Walking back from the top, the last moment the hands were low and
+      // stayed within a small box for 0.15 s. Displacement, not speed, so tracker wobble and a small waggle don't break it.
+      const box = 0.1 * s.S, low = (i) => s.hy[i] > s.hipY[i];
+      const calm = (i) => { const a = idxAt(s, s.t[i] - 0.15); if (i - a < 2) return false; for (let k = a; k <= i; k++) if (!low(k) || Math.hypot(s.hx[k] - s.hx[i], s.hy[k] - s.hy[i]) > box) return false; return true; };
+      let k = idxAt(s, s.t[top] - 0.3);
+      while (k > 0 && s.t[top] - s.t[k] < 4 && !calm(k)) k--;
+      if (k > 0 && calm(k)) { addr = k; estimated = true; } else addr = idxAt(s, s.t[top] - 1.0);
+    }
     let fin = idxAt(s, s.t[impact] + 0.2);
     while (fin < s.n - 1 && s.v[fin] >= profile.stillSpeed * 1.5 && s.t[fin] - s.t[impact] < 1.2) fin++;
-    swings.push({ addr, top, impact, fin, peak: p, addressFound: found });
+    swings.push({ addr, top, impact, fin, peak: p, addressFound: found, addressEstimated: estimated });
   }
   return swings;
 }
@@ -408,6 +416,19 @@ export function detectView(frames, hand = 'R') {
  * hands never go below the knees, and they don't jump a long way for one frame and back, so such points are replaced by
  * a straight line between the good points on either side. Changes frames in place; returns how many points were fixed.
  */
+/** From behind the two hips nearly overlap and the tracker can swap which one it calls left and right for a few frames.
+ *  Swap them back when the swapped labels fit the previous frame clearly better. */
+export function fixHipSwaps(frames) {
+  const rows = frames.filter((f) => f.lm); let n = 0;
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  for (let i = 1; i < rows.length; i++) {
+    const p = rows[i - 1].lm, l = rows[i].lm;
+    const same = d(l[23], p[23]) + d(l[24], p[24]), swap = d(l[23], p[24]) + d(l[24], p[23]);
+    if (same > 0.02 && swap < 0.5 * same) { const t = l[23]; l[23] = l[24]; l[24] = t; rows[i].hipSwapped = true; n++; }
+  }
+  return n;
+}
+
 export function cleanHands(frames) {
   const rows = frames.filter((f) => f.lm);
   let fixed = 0;
@@ -448,6 +469,7 @@ export function cleanHands(frames) {
 /** Full analysis of one continuous run of frames. */
 export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'front' } = {}) {
   cleanHands(frames);
+  fixHipSwaps(frames);
   const s = series(frames, hand);
   if (!s) return { s: null, swings: [] };
   const rows = frames.filter((f) => f.lm);
@@ -458,8 +480,45 @@ export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'fron
     const tot = sw.fin - sw.addr + 1;
     if (n > 0 && n <= 0.15 * tot) r.warnings.push(`Correction: the tracker jumped off your hands in ${n} of ${tot} frames of this swing (for example to the feet). The app filled those frames in from the frames around them.`);
     if (n > 0.15 * tot) r.warnings.push(`The tracker lost your hands in ${n} frames of this swing (for example on the feet), and the app filled those in. Numbers may be less accurate; a plainer background and brighter light help.`);
+    r.confidence = confidence(s, sw, r, n / tot, view);
+    applyConfidence(r, view);
     return r;
   }) };
+}
+
+/* ---------- confidence: how much to trust what was measured ----------
+ * 4 High, 3 Medium, 2 Low, 1 or less Not reliable. Each problem takes one step off. */
+export const CONF_NAMES = { 4: 'High', 3: 'Medium', 2: 'Low', 1: 'Not reliable' };
+const TIMING_ROWS = ['armsFirstMs', 'crossoverMs', 'trailArmSpeed'];
+const TRAIL_HIP_ROWS = ['trailHipBack', 'trailHipBall', 'trailHipTop'];
+export function confidence(s, sw, r, fixShare, view) {
+  const { addr, top, impact } = sw, m = r.metrics, reasons = [], rows = {};
+  let lvl = 4;
+  if (fixShare > 0.3) { lvl = 1; reasons.push(`The tracker lost your hands in ${Math.round(fixShare * 100)}% of the swing.`); }
+  else if (fixShare > 0.15) { lvl -= 2; reasons.push(`The tracker lost your hands in ${Math.round(fixShare * 100)}% of the swing.`); }
+  else if (fixShare > 0.05) { lvl -= 1; reasons.push(`The tracker lost your hands in ${Math.round(fixShare * 100)}% of the swing.`); }
+  if (!sw.addressFound) { lvl -= 1; reasons.push(sw.addressEstimated ? 'Address estimated from the start of the takeaway (no still address found).' : 'No address found; the start of the swing is a guess.'); }
+  const down = s.t[impact] - s.t[top];
+  if (m.tempo != null && (m.tempo < 1.5 || m.tempo > 5) || down < 0.15 || down > 0.7) { lvl -= 1; reasons.push(`Timing looks impossible (tempo ${m.tempo == null ? '–' : Math.round(m.tempo * 10) / 10} : 1, downswing ${Math.round(down * 1000)} ms): check the Video speed setting.`); }
+  if (s.S < 0.12) { lvl -= 1; reasons.push('You are small in the frame; move the camera closer or crop to the golfer.'); }
+  // Impact check: at impact the hands must be back down near where they were at address.
+  if (Math.abs(s.hy[impact] - s.hy[addr]) > 0.5 * s.S) { lvl = Math.min(lvl, 1); reasons.push('The impact frame could not be found reliably (the hands were not back down near address).'); }
+  if (s.fps < 50) for (const k of TIMING_ROWS) rows[k] = -1;
+  if (view === 'behind') { // the lead hip never gets closer to the ball in the downswing; if it seems to, the hip labels are mixed up
+    if ((s.lHipX[impact] - s.lHipX[top]) / s.S > 0.05) { for (const k of TRAIL_HIP_ROWS) rows[k] = -9; reasons.push('Trail hip rows: the tracker mixed up your two hips.'); }
+  }
+  return { level: Math.max(1, lvl), name: CONF_NAMES[Math.max(1, lvl)], reasons, rows };
+}
+/** Grey out (low) or blank (nr) the grades the swing can't support, and pick the Work-on cue only from trusted rows. */
+function applyConfidence(r, view) {
+  const c = r.confidence; c.byRow = {};
+  for (const k of Object.keys(r.grades)) {
+    const l = Math.max(1, c.level + (c.rows[k] || 0)); c.byRow[k] = l;
+    if (r.grades[k] === 'na') continue;
+    if (l <= 1) r.grades[k] = 'nr'; else if (l === 2) r.grades[k] = 'low';
+  }
+  const order = metricsFor(view).filter((x) => x.coach !== false).map((x) => x.key);
+  r.priority = order.find((k) => r.grades[k] === 'work') || order.find((k) => r.grades[k] === 'ok') || null;
 }
 
 /**
