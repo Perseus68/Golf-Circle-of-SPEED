@@ -84,8 +84,13 @@ export const PLAYBOOK = {
     drill: 'Finish high: soft 7-irons where the hands go from low at impact up over the lead shoulder and hold a high finish, then build to full speed. 10 balls.',
     feel: 'Low to high: the trail hand climbs up over the lead shoulder after the ball.',
   },
+  headRise: {
+    fault: 'The head comes up before impact: the body rises out of the shot.',
+    drill: 'Quiet head: watch your shadow, or have a friend hold a club shaft lightly against the top of your head, and make 10 swings where the head stays put while the arms swing.',
+    feel: 'The head stays level or drops a little as the spine tilts toward the ball; it never comes up.',
+  },
   headDrift: {
-    fault: 'The head moves a lot, so the body is not stabilising the swing.',
+    fault: 'The head moves too much sideways or up, so the body is not stabilising the swing. Some movement, and a drop toward the ball, is fine.',
     drill: 'Quiet head: watch your shadow, or have a friend hold a club shaft lightly against the top of your head, and make 10 swings where the head stays put while the arms swing.',
     feel: 'The head and chest stay quiet while the arms do the swinging.',
   },
