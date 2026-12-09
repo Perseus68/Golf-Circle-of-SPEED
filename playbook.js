@@ -38,6 +38,7 @@ export const PRINCIPLES = [
   { text: 'The hands decide the shot. Hitting deliberate hooks and slices teaches what causes each.', source: 'hands' },
   { text: 'Why people slice: the hands and arms are missing from the swing, the hips spin out and over-rotate, the body pulls the club across from outside, or a bent trail arm releases late.', source: 'podcast' },
   { text: 'Speed training: little and often. 15 to 20 maximum-effort drives a session, 15 minutes a day beats one long weekly session; check real speed with a radar, because feel and real speed differ.', source: 'aids' },
+  { text: 'The power move is the trail arm straightening through impact. Not lag, not firing the hips.', source: 'notes' },
   { text: 'Do not coach ground forces, a rigidly straight lead arm, or firing the hips. Those are not part of this model.', source: 'notes' },
 ];
 
@@ -72,6 +73,11 @@ export const PLAYBOOK = {
     fault: 'The trail arm is still bent after impact, so it is not firing through the ball.',
     drill: 'Throw the trail hand: half swings where the trail arm straightens hard through the ball, like a two-handed throw past the target. 10 swings, then 10 soft 7-irons.',
     feel: 'The trail elbow straightens and fires the trail hand through the ball.',
+  },
+  trailArmSpeed: {
+    fault: 'The trail arm straightens slowly, so the power move is missing: the club is carried by the body instead of pushed by the trail arm.',
+    drill: 'Throw the trail hand: half swings where the trail arm straightens hard through the ball, like a two-handed throw past the target. 10 swings, then 10 soft 7-irons.',
+    feel: 'The trail elbow snaps straight and fires the trail hand through the ball.',
   },
   finishHigh: {
     fault: 'After passing, the trail hand goes flat around the body (hook risk) instead of up over the lead shoulder.',

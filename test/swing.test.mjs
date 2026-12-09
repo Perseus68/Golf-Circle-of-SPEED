@@ -193,3 +193,9 @@ test('hand circle: width and roundness are measured and never picked as the coac
   assert.ok(sw.metrics.circleRound >= 0 && sw.metrics.circleRound < 1, String(sw.metrics.circleRound));
   assert.ok(!['circleWidth', 'circleRound'].includes(sw.priority));
 });
+
+test('power move: trail arm straightening speed is measured, and higher when the arm fires than when it stays bent', () => {
+  const a = one({}).r.swings[0].metrics, b = one({ bentImpact: true }).r.swings[0].metrics;
+  assert.ok(a.trailArmSpeed > 0, String(a.trailArmSpeed));
+  assert.ok(a.trailArmSpeed > (b.trailArmSpeed ?? -Infinity), `${a.trailArmSpeed} vs ${b.trailArmSpeed}`);
+});
