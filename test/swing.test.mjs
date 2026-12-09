@@ -304,3 +304,9 @@ test('index.html loads swing.js and playbook.js with the same version tag (no mi
   const v = [...html.matchAll(/from '\.\/(swing|playbook)\.js\?v=(\w+)'/g)].map((m) => m[2]);
   assert.equal(v.length, 2); assert.equal(v[0], v[1]);
 });
+
+test('slice check: trail hip moving toward the ball by impact is a behind-view slice cause', async () => {
+  const { sliceCheck } = await import('../playbook.js');
+  assert.ok(sliceCheck({ trailHipBall: 0.15 }, { trailHipBall: 'work' }).some((c) => /Trail hip moves toward the ball/.test(c.name)));
+  assert.ok(!sliceCheck({ trailHipBall: 0.02 }, { trailHipBall: 'good' }).some((c) => /Trail hip moves toward the ball/.test(c.name)));
+});
