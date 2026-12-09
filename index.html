@@ -505,11 +505,11 @@ async function analyzeInner(file, slowOverride, opts) {
       const f = { t: vt / slow, vt, lm: p }; frames.push(f); clubStep(p, f);
       if (++done % 10 === 0) { $('#prog i').style.width = (30 * (dur / slow > 8) + done / totalN * (100 - 30 * (dur / slow > 8))) + '%'; status(`Tracking your swing: frame ${done} of ${totalN}…`); drawFrame(p) }
     }
-    const res = analyzeRun(frames, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1) });
+    const res = analyzeRun(frames, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1), fill: crop ? crop.h : 1 });
     runs.push({ frames, rows: frames.filter((f) => f.lm), ...res });
   }
   let speedNote = '';
-  const analyseAll = (sl) => runs.forEach((run) => { run.frames.forEach((f) => { f.t = f.vt / sl }); Object.assign(run, analyzeRun(run.frames, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1) })); run.rows = run.frames.filter((f) => f.lm) });
+  const analyseAll = (sl) => runs.forEach((run) => { run.frames.forEach((f) => { f.t = f.vt / sl }); Object.assign(run, analyzeRun(run.frames, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1), fill: crop ? crop.h : 1 })); run.rows = run.frames.filter((f) => f.lm) });
   analyseAll(slow);
   if (!runs.some((r) => r.swings.length)) { // maybe the video is slowed down and the speed setting is wrong
     for (const sl of [2, 4, 8].filter((x) => x !== slow)) { analyseAll(sl); if (runs.some((r) => r.swings.length)) { speedNote = `No swing was found at the Video speed you chose, but one fits a video slowed ${sl}×. Set Video speed to match so the tempo numbers are right.`; slow = sl; break } }
@@ -527,7 +527,7 @@ function showResults(runs, { slow, hand, view, fileFps, fpsA, speedNote = '' }) 
   const allFrames = runs.flatMap((r) => r.frames), seen = detectView(allFrames, hand);
   const mismatch = seen.view && seen.view !== view;
   // when the camera looks like the other view, ask instead of repeating it as a setup note
-  const notes = setupCheck(allFrames, hand, view).filter((n) => !(mismatch && /camera may be/.test(n)));
+  const notes = setupCheck(allFrames, hand, view, crop ? crop.h : 1).filter((n) => !(mismatch && /camera may be/.test(n)));
   if (runs.some((r) => r.frames.cameraMoved)) notes.unshift('The camera moved during this recording, so the clubhead was not tracked, and head and hip movement numbers may be off. Put the phone on a tripod or prop it up.');
   clip = { runs, swings, slow, hand, view, fileFps, fpsA, speedNote, notes: [...(speedNote ? [speedNote] : []), ...notes], all: allFrames.slice().sort((x, y) => x.vt - y.vt) };
   ['#scoreCard', '#power', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
@@ -551,7 +551,7 @@ $('#viewAsk').addEventListener('click', (e) => {
   const b = e.target.closest('[data-v]'); if (!b || !clip) return;
   const v = b.dataset.v; settings.view = v; $('#view').value = v; localStorage.setItem(SKEY, JSON.stringify(settings)); tip();
   if (v === clip.view) { $('#viewAsk').classList.add('hide'); return }
-  clip.runs.forEach((run) => { Object.assign(run, analyzeRun(run.frames, { hand: clip.hand, view: v, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1) })); run.rows = run.frames.filter((f) => f.lm) });
+  clip.runs.forEach((run) => { Object.assign(run, analyzeRun(run.frames, { hand: clip.hand, view: v, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1), fill: crop ? crop.h : 1 })); run.rows = run.frames.filter((f) => f.lm) });
   showResults(clip.runs, { ...clip, view: v });
   if (!$('#viewAsk').classList.contains('hide') && clip.view === v) $('#viewAsk').classList.add('hide');
 });
@@ -1036,7 +1036,7 @@ coachUi();
 (async () => { try { const s = typeof claude !== 'undefined' && await claude.use('sample'); if (s) sampleFn = s; else useProxy() } catch (e) { useProxy() } coachUi() })();
 // Test hook: show results for landmark frames without a video (used by the browser smoke test).
 window.__cos = { analyze, PROFILE, demo(frames, hand = 'R', view = 'front') {
-  const rows = frames.map((f) => ({ ...f, vt: f.t })); const res = analyzeRun(rows, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1) });
+  const rows = frames.map((f) => ({ ...f, vt: f.t })); const res = analyzeRun(rows, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1), fill: crop ? crop.h : 1 });
   const run = { frames: rows, rows: rows.filter((f) => f.lm), ...res };
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); sizeOverlay();
   showResults([run], { slow: 1, hand, view, fileFps: 120, fpsA: 120 });

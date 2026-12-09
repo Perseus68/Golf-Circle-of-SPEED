@@ -267,3 +267,12 @@ test('confidence: a golfer filling about 10% of the frame (torso) is not marked 
   const sw = analyzeRun(frames, { hand: 'R' }).swings[0];
   assert.ok(!sw.confidence.reasons.some((r) => /small/.test(r)), sw.confidence.reasons.join(' | '));
 });
+
+test('confidence: size is judged against the crop box, not the whole frame', () => {
+  const { frames } = makeSwing({});
+  for (const f of frames) for (const p of f.lm) { p.x = 0.5 + (p.x - 0.5) * 0.25; p.y = 0.5 + (p.y - 0.5) * 0.25 }
+  const whole = analyzeRun(frames, { hand: 'R' }).swings[0];
+  assert.ok(whole.confidence.reasons.some((r) => /small/.test(r)), 'tiny golfer in the whole frame is marked down');
+  const cropped = analyzeRun(frames, { hand: 'R', fill: 0.4 }).swings[0];
+  assert.ok(!cropped.confidence.reasons.some((r) => /small/.test(r)), cropped.confidence.reasons.join(' | '));
+});
