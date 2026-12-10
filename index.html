@@ -190,11 +190,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics } from './swing.js?v=38';
-import { VERSION } from './swing.js?v=38';
-const PAGE_V = 38; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics } from './swing.js?v=39';
+import { VERSION } from './swing.js?v=39';
+const PAGE_V = 39; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=38';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=39';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -596,7 +596,7 @@ const EXPLAIN = {
   circleRound: (v, m) => `The hand path from the top through impact strayed on average ${r0(v * 100)}% of its radius from a true circle${m && m.circleRadius ? ` (radius ${r2(m.circleRadius)} torso lengths)` : ''}.`,
   finishHigh: (v) => v >= 0 ? `After impact the hands' high point was ${r2(v)} torso lengths above the lead shoulder (the final finish can be lower).` : `After impact the hands never got above the lead shoulder (high point ${r2(-v)} torso lengths below it).`,
   headDrift: (v) => `Head moved ${r2(v)} torso lengths sideways or up from address to impact (any drop toward the ball is not counted).`,
-  headRise: (v) => `Head came up ${r2(v)} torso lengths from address before impact.`,
+  headRise: (v) => `At impact the head was ${r2(v)} torso lengths higher than at address (rising during the turn is not counted).`,
   hipSway: (v) => `Hips slid ${r2(v)} torso lengths from address to impact.`,
   insideDrop: (v) => v >= 0 ? `At hip height the hands came down ${r2(v)} torso lengths inside where they went up.` : `At hip height the hands came down ${r2(-v)} torso lengths outside where they went up (over the top).`,
   pathOutDeg: (v) => `From hip height to impact the hands travelled out toward the ball at ${r0(v)}° from straight down.`,
@@ -629,7 +629,14 @@ function renderScore(sw) {
   const el = $('#prio'); el.classList.remove('hide');
   if (!p && C && C.level <= 1) { el.className = 'prio'; el.innerHTML = `<b>Not enough to go on in this clip</b><span class="muted">${esc(C.reasons.join(' '))}</span>` }
   else if (!p) { el.className = 'prio good'; el.innerHTML = `<b>Every cue is on model</b><span class="muted">Keep grooving it, and film again next session to check the trend.</span>` }
-  else { el.className = 'prio'; el.innerHTML = `<b>Work on: ${esc(pm.name.toLowerCase())}${C?.byRow?.[p] === 2 ? ' (low confidence)' : ''}</b><span>${esc(pm.cue)}</span>` }
+  else { // up to two: the user's fundamentals first, in order
+    const items = (sw.focus?.length ? sw.focus : [{ key: p, name: pm.name, fundamental: null }]).map((f) => {
+      const row = METRICS.find((x) => x.key === f.key), low = C?.byRow?.[f.key] === 2 ? ' (low confidence)' : '';
+      const head = f.fundamental ? `Fundamental ${f.fundamental}: ${f.name}` : f.name;
+      return `<div style="margin-top:8px"><b style="font-size:17px">${esc(head)}${low}</b><span>${esc(row?.name || '')}: ${esc(GRADE[g[f.key]] || '')}. ${esc(row?.cue || '')}</span></div>`;
+    }).join('');
+    el.className = 'prio'; el.innerHTML = `<b>Work on</b>${items}`;
+  }
   const miss = notMeasured(clip.view), other = clip.view === 'behind' ? 'face-on' : 'behind';
   const missTxt = `<div class="note" style="margin-top:8px">Not measured from this view (film ${other} for these): ${esc(miss.join(', ').toLowerCase())}${clip.view === 'behind' ? ', arm bends, ball position and clubhead speed' : ''}.</div>`;
   const sl = sliceCheck(m, g), sb = $('#slice'); sb.classList.remove('hide');

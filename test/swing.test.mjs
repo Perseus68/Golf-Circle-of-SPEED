@@ -332,3 +332,15 @@ test('head: a 3 in drop toward the ball at impact is on model, a 3 in rise is Wo
   assert.equal(rise.grades.headRise, 'work');
   assert.notEqual(rise.priority, 'headDrift');
 });
+
+test('focus: fundamentals come first, in order, and at most two are shown', async () => {
+  const { pickFocus } = await import('../swing.js');
+  const f = pickFocus({ insideDrop: 'work', trailHipBack: 'good', trailHipBall: 'good', earlyExt: 'work', headDrift: 'work', pathOutDeg: 'good' }, 'behind');
+  assert.deepEqual(f.map((x) => x.key), ['insideDrop', 'earlyExt']);
+  assert.equal(f[0].fundamental, 2);
+  const g = pickFocus({ trailHipBall: 'work', insideDrop: 'ok', earlyExt: 'work' }, 'behind');
+  assert.deepEqual(g.map((x) => [x.fundamental, x.key]), [[1, 'trailHipBall'], [2, 'insideDrop']]);
+  assert.deepEqual(pickFocus({ trailHipBack: 'good', insideDrop: 'good', headDrift: 'ok' }, 'behind'), []);
+  const fr = pickFocus({ takeawayDeg: 'good', finishHigh: 'work', armsFirstMs: 'work' }, 'front');
+  assert.deepEqual(fr.map((x) => [x.fundamental, x.key]), [[3, 'finishHigh'], [null, 'armsFirstMs']]);
+});
