@@ -78,7 +78,7 @@ export function makeSwing(o = {}) {
 export function makeBehindSwing(o = {}) {
   const fps = o.fps ?? 120, hand = o.hand ?? 'R', inside = o.inside ?? 0.05;
   const tAddr = 0.6, tTop = tAddr + 0.85, tImp = tTop + 0.27, tFin = tImp + 0.45, tBack = tFin + 0.4, tEnd = tBack + 1.6;
-  const A = { x: 0.55, y: 0.62 }, TOP = { x: 0.47, y: 0.22 }, FIN = { x: 0.45, y: 0.2 };
+  const A = { x: 0.55, y: o.handsY ?? 0.62 }, TOP = { x: 0.47, y: 0.22 }, FIN = { x: 0.45, y: 0.2 };
   const lerp = (a, b, u) => a + (b - a) * u;
   const frames = [];
   for (let i = 0; i / fps <= tEnd; i++) {

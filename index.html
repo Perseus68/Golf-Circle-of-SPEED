@@ -190,11 +190,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics } from './swing.js?v=39';
-import { VERSION } from './swing.js?v=39';
-const PAGE_V = 39; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics } from './swing.js?v=40';
+import { VERSION } from './swing.js?v=40';
+const PAGE_V = 40; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=39';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=40';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -603,7 +603,7 @@ const EXPLAIN = {
   shoulderOpen: (v) => `Shoulders were ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'more' : 'less'} open at impact than at address.`,
   hipOpen: (v) => `Hips were ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'more' : 'less'} open at impact than at address.`,
   earlyExt: (v) => `Hips moved ${r2(v)} torso lengths toward the ball before impact.`,
-  trailHipBack: (v, m) => `By the top the trail hip moved ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'back, away from' : 'toward'} the ball. ${v < 0.05 ? (m.leadHipTop > 0.05 ? 'You turned around the lead hip: it moved toward the ball, so the trail hip could not clear back. ' : 'The trail hip did not clear back: usually the arms lifted instead of the hands going in and low on the J, so nothing forced the hip back. ') : ''}Reads best with the camera straight down the line.`,
+  trailHipBack: (v, m) => `At its farthest before the top the trail hip was ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'back, away from' : 'toward'} the ball. ${v < 0.05 ? (m.leadHipTop > 0.05 ? 'You turned around the lead hip: it moved toward the ball, so the trail hip could not clear back. ' : 'The trail hip did not clear back: usually the arms lifted instead of the hands going in and low on the J, so nothing forced the hip back. ') : ''}Reads best with the camera straight down the line.`,
   trailHipBall: (v) => `By impact the trail hip moved ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'toward' : 'away from'} the ball. Reads best with the camera straight down the line.`,
   trailHipTop: (v) => `At the top the trail hip sits ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'toward' : 'away from'} the target compared with address.`,
 };
@@ -620,7 +620,7 @@ function renderScore(sw) {
     const len = U && unit === ' torso lengths' && v != null, shown = len ? String(Math.round(v * U.k * 10) / 10) : fmtVal(key, v), su = len ? ' ' + U.u : unit;
     const mk = isPro() && MARK_POINT[key] && gr !== 'nr' ? ` <button type="button" class="mkbtn${markKey === key ? ' pri' : ''}" data-mark="${key}" style="padding:2px 10px;font-size:13px">${markKey === key ? 'Hide' : 'Show'}</button>` : '';
     const lowTag = gr !== 'nr' && gr !== 'na' && C?.byRow?.[key] === 2 ? ' <span class="pill low">Low confidence</span>' : '';
-    return `<div class="met${gr === 'low' ? ' lowv' : ''}"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span>${lowTag}${mk}</div><div class="v">${shown}<span class="note">${v == null ? '' : esc(su)}</span></div><div class="c">${esc(toReal(why, U))} Target ${esc(toReal(targetText(key), U))}. ${esc(cue)}</div></div>`;
+    return `<div class="met${gr === 'low' ? ' lowv' : ''}"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span>${lowTag}${mk}</div><div class="v">${shown}<span class="note">${v == null ? '' : esc(su)}</span></div><div class="c">${esc(toReal(why, U))} Target ${esc(toReal(targetText(key, undefined, clip.view), U))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
   $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${clubFacts(sw)}${toReal(armFacts(m), U)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
@@ -967,7 +967,7 @@ async function getKeyframes() {
 /* ---------- coaching: always from the playbook in playbook.js ---------- */
 function swingFacts(sw) {
   const METRICS = metricsFor(clip.view), m = sw.metrics, front = clip.view === 'front';
-  const lines = METRICS.map(({ key, name }) => `- ${name} [${key}]: ${fmtVal(key, m[key])}${m[key] == null ? ' (not measured)' : ''}, target ${targetText(key)}, grade ${GRADE[sw.grades[key]]}`);
+  const lines = METRICS.map(({ key, name }) => `- ${name} [${key}]: ${fmtVal(key, m[key])}${m[key] == null ? ' (not measured)' : ''}, target ${targetText(key, undefined, clip.view)}, grade ${GRADE[sw.grades[key]]}`);
   const prev = hist.filter((h) => (h.view || 'front') === clip.view).slice(-15); const avg = (k) => { const v = prev.map((h) => h.metrics[k]).filter(Number.isFinite); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length) : null };
   const trend = prev.length ? `Averages of the golfer's last ${prev.length} saved swings: ` + METRICS.map(({ key, name }) => `${name} ${avg(key) == null ? '–' : fmtVal(key, avg(key))}`).join('; ') : 'No earlier saved swings.';
   return `Golfer: ${clip.hand === 'L' ? 'left' : 'right'}-handed${settings.height ? `, ${settings.height} cm tall` : ''}. Camera: ${front ? 'face-on (front)' : 'down-the-line (behind)'}.
