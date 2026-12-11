@@ -1,4 +1,4 @@
-export const VERSION = 41; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
+export const VERSION = 43; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
 // Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
 // Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
 //
@@ -101,8 +101,8 @@ export const METRICS_BEHIND = [
 export const metricsFor = (view) => (view === 'behind' ? METRICS_BEHIND : METRICS_FRONT);
 export const METRICS = METRICS_FRONT;
 
-const LEFT = { sh: 11, el: 13, wr: 15, idx: 19, pk: 17, hip: 23, ank: 27 };
-const RIGHT = { sh: 12, el: 14, wr: 16, idx: 20, pk: 18, hip: 24, ank: 28 };
+const LEFT = { sh: 11, el: 13, wr: 15, idx: 19, pk: 17, hip: 23, kn: 25, ank: 27 };
+const RIGHT = { sh: 12, el: 14, wr: 16, idx: 20, pk: 18, hip: 24, kn: 26, ank: 28 };
 
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -124,7 +124,7 @@ export function canon(lm, hand = 'R', ar = 1) { // ar = video width / height: x 
   const p = {
     nose: P(0),
     head: lm.length > 8 ? mid(P(7), P(8)) : P(0), // middle of the ears: the nose swings around as the head turns
-    lS: P(L.sh), lE: P(L.el), lW: P(L.wr), lH: P(L.hip), lA: P(L.ank),
+    lS: P(L.sh), lE: P(L.el), lW: P(L.wr), lH: P(L.hip), lK: lm[L.kn] ? P(L.kn) : P(L.ank), lA: P(L.ank),
     tS: P(T.sh), tE: P(T.el), tW: P(T.wr), tH: P(T.hip), tA: P(T.ank),
   };
   // Hand point: middle of the index and pinky knuckles when the tracker gives them (they sit past the wrist), else the wrist.
@@ -161,7 +161,7 @@ export function series(frames, hand = 'R', ar = 1) {
     lWx: pick((p) => p.lW.x), lWy: pick((p) => p.lW.y),
     tWx: pick((p) => p.tW.x), tWy: pick((p) => p.tW.y),
     noseX: pick((p) => p.nose.x), noseY: pick((p) => p.nose.y), headX: pick((p) => p.head.x), headY: pick((p) => p.head.y),
-    hipX: pick((p) => p.hipM.x), hipY: pick((p) => p.hipM.y), tHipX: pick((p) => p.tH.x), lHipX: pick((p) => p.lH.x),
+    hipX: pick((p) => p.hipM.x), hipY: pick((p) => p.hipM.y), tHipX: pick((p) => p.tH.x), lHipX: pick((p) => p.lH.x), lHy: pick((p) => p.lH.y), lKx: pick((p) => p.lK.x), lKy: pick((p) => p.lK.y),
     shW: pick((p) => Math.abs(p.lS.x - p.tS.x)), hipW: pick((p) => Math.abs(p.lH.x - p.tH.x)),
     elbow: pick((p) => angleAt(p.tS, p.tE, p.tW)), leadElbow: pick((p) => angleAt(p.lS, p.lE, p.lW)),
     lHx: pick((p) => p.lHd.x), tHx: pick((p) => p.tHd.x),
@@ -328,6 +328,9 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   m.trailArmSpeed = rate;
   // Arm bends (shown, not graded): lead and trail elbow angles halfway down, at impact and 0.1 s after.
   const ab = (i) => ({ lead: s.leadElbow[i], trail: s.elbow[i] });
+  // Hands versus the lead thigh at impact (face-on, shown, not graded): sideways distance from the hand dot to the hip-to-knee line at hand height, torso lengths, + = hands ahead (toward the target).
+  { const i = impact, dyk = s.lKy[i] - s.lHy[i];
+    if (dyk > 0.05 * s.S) { const t = Math.max(-0.5, Math.min(1.5, (s.hy[i] - s.lHy[i]) / dyk)); m.handsOverThigh = (s.hx[i] - (s.lHipX[i] + t * (s.lKx[i] - s.lHipX[i]))) / s.S } else m.handsOverThigh = null }
   m.armBends = { down: ab(Math.round((top + impact) / 2)), impact: ab(impact), after: ab(idxAt(s, T(impact) + 0.1)) };
 
   // Hand speed gap: how much faster the trail hand moves than the lead hand at its peak.
