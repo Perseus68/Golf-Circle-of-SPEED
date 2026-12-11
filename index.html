@@ -192,11 +192,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing } from './swing.js?v=49';
-import { VERSION } from './swing.js?v=49';
-const PAGE_V = 49; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing, impactFromClub, gradeHandsThigh, HANDS_THIGH_TARGETS } from './swing.js?v=50';
+import { VERSION } from './swing.js?v=50';
+const PAGE_V = 50; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=49';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=50';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -537,6 +537,14 @@ async function analyzeInner(file, slowOverride, opts) {
     if (!speedNote) analyseAll(slow);
   }
   runs.forEach((r) => shaftTrack(r.frames, r.swings || [], r.frames.filter((f) => f.lm)));
+  if (view === 'front') runs.forEach((r) => { // the hands are lowest a little before the club meets the ball: use the clubhead where it is tracked
+    const rows = r.frames.filter((f) => f.lm);
+    r.swings = (r.swings || []).map((sw) => {
+      const C = clubMetrics(rows, sw.idx, { hand, view, S: r.s?.S || 0.25 }); if (!C?.ok) return sw;
+      const k = impactFromClub(C.pts, rows, sw.base); if (k == null || k === sw.idx.impact) return sw;
+      const again = remeasureSwing(r.s, rows, sw.base, k, { view, fill: crop ? crop.h : 1 }); return again ? Object.assign(again, { impactFrom: 'club' }) : sw;
+    });
+  });
   $('#prog').classList.add('hide');
   showResults(runs, { slow, hand, view, fileFps, fpsA, speedNote });
 }
@@ -629,8 +637,8 @@ function renderScore(sw) {
   const m = sw.metrics, g = sw.grades, METRICS = metricsFor(clip.view), U = lenUnits(m);
   const C = sw.confidence;
   const confBox = C ? `<div class="met"><div><b>Confidence: ${esc(C.name)}</b></div><div class="c">${C.reasons.length ? esc(C.reasons.join(' ')) : 'The tracker saw the whole swing clearly.'}${C.level === 2 ? ' Rows are graded but less certain than usual.' : C.level <= 1 ? ' Blank rows are not graded.' : ''}${U ? ` Distances in ${U.u === 'in' ? 'inches' : 'cm'} from your height (about ±10 to 15%).` : ' Enter your height to see distances in inches or cm.'}</div></div>` : '';
-  const LR = leanRow(sw);
-  $('#mets').innerHTML = confBox + (LR ? LR.html : '') + METRICS.map(({ key, name, unit, cue }) => {
+  const LR = leanRow(sw), HR = handsRow(sw);
+  $('#mets').innerHTML = confBox + (LR ? LR.html : '') + (HR ? HR.html : '') + METRICS.map(({ key, name, unit, cue }) => {
     const gr = g[key], v = gr === 'nr' ? null : m[key];
     const why = gr === 'nr' ? 'Not reliable in this clip: ' + (C?.reasons.join(' ') || '') : v == null ? (key === 'crossoverMs' ? 'The trail hand never passed the lead hand on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
     const len = U && unit === ' torso lengths' && v != null, shown = len ? String(Math.round(v * U.k * 10) / 10) : fmtVal(key, v), su = len ? ' ' + U.u : unit;
@@ -639,13 +647,14 @@ function renderScore(sw) {
     return `<div class="met${gr === 'low' ? ' lowv' : ''}"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span>${lowTag}${mk}</div><div class="v">${shown}<span class="note">${v == null ? '' : esc(su)}</span></div><div class="c">${esc(toReal(why, U))} Target ${esc(toReal(targetText(key, undefined, clip.view), U))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
-  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${thighFact(sw)}${leanFacts(sw)}${clubFacts(sw)}${toReal(armFacts(m), U)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
+  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${leanFacts(sw)}${clubFacts(sw)}${toReal(armFacts(m), U)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
   $('#scoreCard').classList.remove('hide');
   const p = sw.priority, pm = METRICS.find((x) => x.key === p);
   const el = $('#prio'); el.classList.remove('hide');
+  const handsWork = HR && HR.gr === 'work' ? `<div style="margin-top:8px"><b style="font-size:17px">Hands over the lead leg at impact</b><span>Hands over the lead leg: Work on this.${esc(HR.need)} ${esc(HR.cue)}</span></div>` : '';
   const leanWork = LR && LR.gr === 'work' ? `<div style="margin-top:8px"><b style="font-size:17px">Shaft lean at impact</b><span>Shaft lean at impact: Work on this. ${esc(LR.cue)}</span></div>` : '';
   if (!p && C && C.level <= 1) { el.className = 'prio'; el.innerHTML = `<b>Not enough to go on in this clip</b><span class="muted">${esc(C.reasons.join(' '))}</span>` }
-  else if (!p && leanWork) { el.className = 'prio'; el.innerHTML = `<b>Work on</b>${leanWork}` }
+  else if (!p && (leanWork || handsWork)) { el.className = 'prio'; el.innerHTML = `<b>Work on</b>${leanWork}${handsWork}` }
   else if (!p) { el.className = 'prio good'; el.innerHTML = `<b>Every cue is on model</b><span class="muted">Keep grooving it, and film again next session to check the trend.</span>` }
   else { // up to two: the user's fundamentals first, in order
     const items = (sw.focus?.length ? sw.focus : [{ key: p, name: pm.name, fundamental: null }]).map((f) => {
@@ -653,7 +662,7 @@ function renderScore(sw) {
       const head = f.fundamental ? `Fundamental ${f.fundamental}: ${f.name}` : f.name;
       return `<div style="margin-top:8px"><b style="font-size:17px">${esc(head)}${low}</b><span>${esc(row?.name || '')}: ${esc(GRADE[g[f.key]] || '')}. ${esc(row?.cue || '')}</span></div>`;
     }).join('');
-    el.className = 'prio'; el.innerHTML = `<b>Work on</b>${items}${leanWork}`;
+    el.className = 'prio'; el.innerHTML = `<b>Work on</b>${items}${leanWork}${handsWork}`;
   }
   const miss = notMeasured(clip.view), other = clip.view === 'behind' ? 'face-on' : 'behind';
   const missTxt = `<div class="note" style="margin-top:8px">Not measured from this view (film ${other} for these): ${esc(miss.join(', ').toLowerCase())}${clip.view === 'behind' ? ', arm bends, ball position and clubhead speed' : ''}.</div>`;
@@ -674,11 +683,16 @@ function armFacts(m) {
   const f = (x) => `${x.lead == null ? '–' : r0(x.lead)}° / ${x.trail == null ? '–' : r0(x.trail)}°`;
   return `<span>Arm bends, lead / trail <b>${f(a.down)} halfway down, ${f(a.impact)} at impact, ${f(a.after)} 0.1 s after</b> <span class="note">(180° = straight; shown, not graded; face-on makes the lead arm look more bent)</span></span>`;
 }
-function thighFact(sw) { // face-on, all editions: hands versus the lead thigh line at impact
-  const v = sw?.metrics?.handsOverThigh; if (clip?.view !== 'front') return '';
-  if (v == null) return '';
-  const h = +settings.height, inch = h ? v * .28 * h / 2.54 : null, txt = inch != null ? `${Math.abs(inch) < 0.5 ? 'in line' : r0(Math.abs(inch) * 2) / 2 + ' in ' + (inch > 0 ? 'ahead of' : 'behind')}` : `${r2(v)} torso lengths`;
-  return `<span>Hands at impact versus the lead thigh <b>${txt}${inch != null && Math.abs(inch) >= 0.5 ? ' the thigh' : ''}</b> <span class="note">(hand dot to the hip-knee line; in line is about right for a driver, a bit ahead for irons; shown, not graded)</span></span>`;
+function handsRow(sw) { // face-on, all editions: hands versus the centre of the lead leg at impact, graded
+  if (clip?.view !== 'front') return null;
+  const v = sw?.metrics?.handsOverThigh, h = +settings.height, club = settings.club || 'driver', T = HANDS_THIGH_TARGETS[club === 'driver' ? 'driver' : 'other'];
+  const inch = v != null && h && sw.metrics.perHeight ? v * sw.metrics.perHeight * h / 2.54 : null, gr = gradeHandsThigh(club, inch);
+  const unitIn = settings.hunit === 'in', show = (x) => unitIn ? `${r0(Math.abs(x) * 2) / 2} in` : `${r0(Math.abs(x) * 2.54)} cm`;
+  const val = inch == null ? '–' : Math.abs(inch) < 0.5 ? 'in line' : `${show(inch)} ${inch > 0 ? 'ahead' : 'behind'}`;
+  const need = inch != null && inch < T.good[0] ? ` The hands needed to be about ${show(T.good[0] - inch)} further forward to be on model${T.good[0] === 0 ? ' (the centre of the lead leg)' : ''}; a hands-behind impact leaves the shaft too upright.` : inch != null && inch > T.good[1] ? ` The hands were about ${show(inch - T.good[1])} further forward than on model.` : '';
+  const why = inch == null ? (h ? 'Could not be measured in this clip.' : 'Enter your height (Settings) so this can be read in inches.') : `Hand dot versus the line from your lead hip to your lead knee, at impact.${need}`;
+  const cue = club === 'driver' ? 'Driver: hands about in line with the lead leg (within 2 in).' : 'Irons and wedges: hands from the centre of the lead leg to about 3 in ahead of it.';
+  return { gr, inch, need, cue, html: `<div class="met"><div><b>Hands over the lead leg at impact</b> <span class="pill ${gr}">${GRADE[gr]}</span></div><div class="v">${val}</div><div class="c">${esc(why)} ${esc(cue)}</div></div>` };
 }
 function leanFacts(sw) { // face-on: Base hint, and for Pro the shaft versus lead forearm angle (the lean itself is the graded row at the top of the scorecard)
   if (clip?.view !== 'front') return '';
@@ -828,6 +842,10 @@ function drawFrame(lm) {
     const [x1, y1] = P(cur.lean.hands), [x2, y2] = P(cur.lean.tap);
     octx.strokeStyle = '#ffd400'; octx.lineWidth = 3 * d; octx.beginPath(); octx.moveTo(x1, y1); octx.lineTo(x2, y2); octx.stroke();
     octx.fillStyle = '#ffd400'; octx.beginPath(); octx.arc(x2, y2, 6 * d, 0, 7); octx.fill();
+  }
+  if (clip?.view === 'front' && lm[25] && lm[26]) { // face-on: the line through the lead hip and knee (centre of the lead leg), carried up to hand height, to read the hands against
+    const hi = clip.hand === 'L' ? 24 : 23, ki = hi + 2, a = lm[hi], b = lm[ki], dy = b.y - a.y;
+    if (dy > 0.02) { const top = Math.min(lm[15].y, lm[16].y, a.y) - 0.02, f = (top - a.y) / dy, [x1, y1] = P({ x: a.x + (b.x - a.x) * f, y: top }), [x2, y2] = P(b); octx.save(); octx.setLineDash([8 * d, 6 * d]); octx.strokeStyle = 'rgba(80,220,255,.9)'; octx.lineWidth = 2.5 * d; octx.beginPath(); octx.moveTo(x1, y1); octx.lineTo(x2, y2); octx.stroke(); octx.restore() }
   }
   octx.strokeStyle = 'rgba(255,255,255,.85)'; octx.lineWidth = 2.5 * d;
   BONES.forEach(([a, b]) => { const [x1, y1] = P(lm[a]), [x2, y2] = P(lm[b]); octx.beginPath(); octx.moveTo(x1, y1); octx.lineTo(x2, y2); octx.stroke() });

@@ -1,4 +1,4 @@
-export const VERSION = 49; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
+export const VERSION = 50; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
 // Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
 // Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
 //
@@ -671,4 +671,31 @@ export function gradeLean(club, lean) {
   const t = LEAN_TARGETS[club] || LEAN_TARGETS.iron;
   if (lean == null) return 'na';
   return lean >= t.good[0] && lean <= t.good[1] ? 'good' : lean >= t.ok[0] && lean <= t.ok[1] ? 'ok' : 'work';
+}
+
+/** Face-on impact from the tracked clubhead: the first frame where the clubhead reaches the ball's side-to-side position
+ * (where the clubhead rested at address), within about 0.05 s of the hands-lowest frame. Returns a row index, or null. */
+export function impactFromClub(pts, rows, sw, window = 0.05) {
+  const xs = []; for (let i = sw.addr; i < Math.min(sw.addr + 10, sw.top); i++) if (pts[i] && !pts[i].filled) xs.push(pts[i].x);
+  if (xs.length < 3) return null;
+  xs.sort((a, b) => a - b); const ballX = xs[xs.length >> 1], tI = rows[sw.impact]?.t;
+  if (tI == null) return null;
+  let prev = null;
+  for (let i = sw.top + 1; i < Math.min(rows.length, sw.fin); i++) {
+    if (!pts[i]) continue;
+    if (rows[i].t > tI + window) break;
+    if (prev != null && rows[i].t >= tI - window && pts[prev].x < ballX && pts[i].x >= ballX) return i;
+    prev = i;
+  }
+  return null;
+}
+
+/* Hands versus the centre of the lead leg at impact, face-on, inches (+ = hands ahead of the hip-to-knee line, toward the target).
+ * User: hands about in line with the lead thigh at impact (lower with irons, higher with the driver); hands over the inner thigh
+ * left the shaft too upright. Bands are first guesses. */
+export const HANDS_THIGH_TARGETS = { driver: { good: [-2, 2], ok: [-4, 4] }, other: { good: [0, 3], ok: [-1, 5] } };
+export function gradeHandsThigh(club, inches) {
+  if (inches == null || !Number.isFinite(inches)) return 'na';
+  const t = club === 'driver' ? HANDS_THIGH_TARGETS.driver : HANDS_THIGH_TARGETS.other;
+  return inches >= t.good[0] && inches <= t.good[1] ? 'good' : inches >= t.ok[0] && inches <= t.ok[1] ? 'ok' : 'work';
 }

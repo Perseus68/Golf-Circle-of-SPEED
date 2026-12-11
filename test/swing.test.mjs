@@ -391,3 +391,20 @@ test('impact can be set on another frame and the swing is measured again', async
   assert.equal(remeasureSwing(r.s, [], sw.base, sw.idx.top, {}), null);
   assert.equal(remeasureSwing(r.s, [], sw.base, sw.idx.fin + 1, {}), null);
 });
+
+test('impact from the clubhead: first frame it reaches the ball side-to-side, near the hands-lowest frame', async () => {
+  const { impactFromClub } = await import('../swing.js');
+  const n = 60, rows = Array.from({ length: n }, (_, i) => ({ t: i * 0.004 }));
+  const pts = rows.map((_, i) => ({ x: i < 10 ? 0.5 : 0.5 - 0.01 * (30 - i) * (i < 30 ? 1 : 0) + (i >= 30 ? 0.02 * (i - 30) : 0), y: 0.8 }));
+  const sw = { addr: 0, top: 12, impact: 28, fin: 55 };
+  const k = impactFromClub(pts, rows, sw);
+  assert.ok(k != null && k >= 30 && k <= 32, String(k)); // x passes 0.5 just after frame 30
+  assert.equal(impactFromClub(pts.map(() => null), rows, sw), null); // no clubhead points: keep the hands-based frame
+});
+
+test('hands over the lead leg: irons want the hands at the centre of the lead leg or ahead, driver in line', async () => {
+  const { gradeHandsThigh } = await import('../swing.js');
+  assert.equal(gradeHandsThigh('iron', 1.5), 'good'); assert.equal(gradeHandsThigh('iron', -5), 'work');
+  assert.equal(gradeHandsThigh('wedge', -0.5), 'ok'); assert.equal(gradeHandsThigh('driver', 0), 'good');
+  assert.equal(gradeHandsThigh('driver', 6), 'work'); assert.equal(gradeHandsThigh('iron', null), 'na');
+});
