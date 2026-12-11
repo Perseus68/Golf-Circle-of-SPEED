@@ -149,7 +149,7 @@ export const SLICE_CAUSES = [
     test: (m, g) => g.earlyExt === 'work' },
   { name: 'Trail hip moves toward the ball by impact: it stops being the post, the body has no room to turn, and the arms come over the top', source: 'notes', keys: ['trailHipBall'],
     test: (m, g) => g.trailHipBall === 'work' },
-  { name: 'Ball too far forward for the driver: it should sit between the middle of the stance and just inside the lead shoulder', source: 'notes', keys: ['ballPos'],
+  { name: 'Ball too far forward for the driver: it should sit just inside the lead heel', source: 'notes', keys: ['ballPos'],
     test: (m, g) => g.ballPos === 'work' && m.ballPos > 0 },
 ];
 export function sliceCheck(m, g) {
