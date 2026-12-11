@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeRun, setupCheck, clubMetrics } from '../swing.js';
+import { analyzeRun, setupCheck, clubMetrics, detectCut } from '../swing.js';
 import { makeSwing } from './synthetic.mjs';
 
 const one = (o) => { const { frames, times } = makeSwing(o); const r = analyzeRun(frames, { hand: o?.hand ?? 'R' }); return { r, times, frames }; };
@@ -427,4 +427,43 @@ test('a clip that ends while the hands are still rising gives no finish grade, a
   assert.equal(sw.metrics.finishCut, true);
   assert.equal(sw.metrics.finishHigh, null);
   assert.equal(sw.grades.finishHigh, 'na');
+});
+
+test('a clip that cuts to another golfer is cut at the right frame, only the first part is analysed, and the guard can be turned off', () => {
+  const { frames, times } = makeSwing({});
+  const mk = (f) => ({ ...f, lm: f.lm && f.lm.map((p) => ({ ...p, x: 0.5 + (p.x - 0.5) * 1.6 + 0.2, y: 0.5 + (p.y - 0.5) * 1.6 })) });
+  const at = frames.findIndex((f) => f.t > times.top + 0.02);
+  const joined = [...frames.slice(0, at), ...frames.slice(at, at + 12).map(mk)];
+  const cut = detectCut(joined, 1);
+  assert.equal(cut.i, at);
+  assert.equal(cut.keep, 'before');
+  const res = analyzeRun(joined, { hand: 'R' });
+  assert.equal(res.cut.i, at);
+  assert.ok(joined.slice(at).every((f) => !f.lm), 'frames after the cut are not tracked');
+  analyzeRun(joined, { hand: 'R', guard: false });
+  assert.ok(joined.slice(at).every((f) => f.lm), 'with the guard off the frames come back');
+  assert.equal(detectCut(makeSwing({}).frames, 1), null);
+});
+
+test('impossible timing blanks the rows that read impact, keeps the backswing rows, and turns off with the guard', () => {
+  const { frames, times } = makeSwing({});
+  const ta = times.address, tt = times.top;
+  const slowBack = frames.map((f) => ({ ...f, t: f.t <= tt ? ta + (f.t - ta) * 8 : f.t + (tt - ta) * 7 }));
+  const sw = analyzeRun(slowBack, { hand: 'R' }).swings[0];
+  assert.equal(sw.guarded, true);
+  assert.equal(sw.grades.headDrift, 'nr');
+  assert.equal(sw.grades.trailArmImpactDeg, 'nr');
+  assert.equal(sw.grades.trailElbowDeg, 'good');
+  assert.match(sw.confidence.rowReasons.headDrift, /impossibly short/);
+  const off = analyzeRun(slowBack, { hand: 'R', guard: false }).swings[0];
+  assert.equal(off.guarded, false);
+  assert.equal(off.grades.headDrift, 'good');
+});
+
+test('hands lost only in the follow-through do not cost confidence', () => {
+  const { frames, times } = makeSwing({});
+  for (const f of frames) if (f.t > times.impact + 0.3) { f.lm[15].visibility = 0.05; f.lm[16].visibility = 0.05 }
+  const sw = analyzeRun(frames, { hand: 'R' }).swings[0];
+  assert.equal(sw.confidence.name, 'High');
+  assert.equal(sw.warnings.length, 0);
 });

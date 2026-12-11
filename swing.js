@@ -1,4 +1,4 @@
-export const VERSION = 52; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
+export const VERSION = 53; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
 // Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
 // Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
 //
@@ -505,31 +505,65 @@ export function cleanHands(frames) {
   return lost;
 }
 
-/** Full analysis of one continuous run of frames. */
-export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'front', ar = 1, fill = 1 } = {}) {
+/**
+ * Find a cut to another shot: the golfer's hip position or body size jumps and stays changed.
+ * Compares the middle of the 5 frames before each frame with the 5 after. Returns { i, keep } (i = index into frames of the
+ * first frame of the new shot, keep = which side is longer: 'before' or 'after'), or null.
+ */
+export function detectCut(frames, ar = 1) {
+  const idx = []; frames.forEach((f, i) => { if (f.lm) idx.push(i) });
+  const W = 4; if (idx.length < 2 * W + 2) return null;
+  const pos = idx.map((i) => { const l = frames[i].lm, hx = (l[23].x + l[24].x) / 2 * ar, hy = (l[23].y + l[24].y) / 2, sx = (l[11].x + l[12].x) / 2 * ar, sy = (l[11].y + l[12].y) / 2; return { hx, hy, torso: Math.hypot(sx - hx, sy - hy) || 0.2 } });
+  const med = (a) => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1] };
+  const S = med(pos.map((p) => p.torso));
+  for (let k = W; k + W <= pos.length; k++) {
+    const A = pos.slice(k - W, k), B = pos.slice(k, k + W);
+    const dx = med(B.map((p) => p.hx)) - med(A.map((p) => p.hx)), dy = med(B.map((p) => p.hy)) - med(A.map((p) => p.hy));
+    const ratio = med(B.map((p) => p.torso)) / med(A.map((p) => p.torso));
+    if (Math.hypot(dx, dy) > 0.3 * S || ratio > 1.4 || ratio < 1 / 1.4) {
+      let at = k, big = 0; // the single frame step with the biggest change near here is the cut itself
+      for (let j = Math.max(1, k - W); j <= Math.min(pos.length - 1, k + W); j++) { const d = Math.hypot(pos[j].hx - pos[j - 1].hx, pos[j].hy - pos[j - 1].hy) / S + Math.abs(Math.log(pos[j].torso / pos[j - 1].torso)); if (d > big) { big = d; at = j } }
+      return { i: idx[at], keep: at >= pos.length - at ? 'before' : 'after' };
+    }
+  }
+  return null;
+}
+
+/** Full analysis of one continuous run of frames. guard: false = show the numbers even if the clip cuts to another shot or the timing is impossible. */
+export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'front', ar = 1, fill = 1, guard = true } = {}) {
+  for (const f of frames) if (f.lm0) { f.lm = f.lm0; delete f.lm0 } // undo an earlier cut
+  let cut = null;
+  if (guard) {
+    cut = detectCut(frames, ar);
+    if (cut) for (let i = 0; i < frames.length; i++) if (frames[i].lm && (cut.keep === 'before' ? i >= cut.i : i < cut.i)) { frames[i].lm0 = frames[i].lm; frames[i].lm = null }
+  }
   cleanHands(frames);
   fixHipSwaps(frames);
   const s = series(frames, hand, ar > 0 ? ar : 1);
-  if (!s) return { s: null, swings: [] };
+  if (!s) return { s: null, swings: [], cut: cut && { ...cut, t: frames[cut.i].vt ?? frames[cut.i].t } };
   const rows = frames.filter((f) => f.lm);
-  return { s, swings: findSwings(s, profile).map((sw) => buildSwing(s, rows, sw, profile, view, fill)) };
+  const cutInfo = cut && { ...cut, t: frames[cut.i].vt ?? frames[cut.i].t };
+  return { s, cut: cutInfo, swings: findSwings(s, profile).map((sw) => buildSwing(s, rows, sw, profile, view, fill, guard)) };
 }
-function buildSwing(s, rows, sw, profile, view, fill) {
+function buildSwing(s, rows, sw, profile, view, fill, guard = true) {
   const r = measure(s, sw, profile, view);
-  let n = 0; for (let i = sw.addr; i <= sw.fin; i++) if (rows[i]?.handFixed) n++;
+  // Only the frames the swing rows read count: address to 0.2 s after impact (the hands are often lost in the follow-through, which no row here needs).
+  let end = sw.impact; while (end < sw.fin && s.t[end + 1] - s.t[sw.impact] <= 0.2) end++;
+  let n = 0; for (let i = sw.addr; i <= end; i++) if (rows[i]?.handFixed) n++;
   r.handFixes = n;
-  const tot = sw.fin - sw.addr + 1;
+  const tot = end - sw.addr + 1;
   if (n > 0 && n <= 0.15 * tot) r.warnings.push(`Correction: the tracker lost both hands in ${n} of ${tot} frames of this swing (for example to the feet). The app filled those frames in from the frames around them.`);
   if (n > 0.15 * tot) r.warnings.push(`The tracker lost both hands in ${n} frames of this swing (for example on the feet), and the app filled those in. Numbers may be less accurate; a plainer background and brighter light help.`);
-  r.confidence = confidence(s, sw, r, n / tot, view, fill, (i) => !!rows[i]?.handFixed);
+  r.confidence = confidence(s, sw, r, n / tot, view, fill, (i) => !!rows[i]?.handFixed, guard);
+  r.guarded = !!r.confidence.guarded;
   applyConfidence(r, view);
   r.base = { addr: sw.addr, top: sw.top, impact: sw.impact, fin: sw.fin, peak: sw.peak, addressFound: sw.addressFound, addressEstimated: sw.addressEstimated };
   return r;
 }
 /** Measure a swing again with impact on a frame the person chose (an index into the tracked rows). Returns null if it is not between the top and the finish. */
-export function remeasureSwing(s, rows, base, impactIdx, { profile = PROFILE, view = 'front', fill = 1 } = {}) {
+export function remeasureSwing(s, rows, base, impactIdx, { profile = PROFILE, view = 'front', fill = 1, guard = true } = {}) {
   if (!(impactIdx > base.top && impactIdx < base.fin)) return null;
-  return buildSwing(s, rows, { ...base, impact: impactIdx }, profile, view, fill);
+  return buildSwing(s, rows, { ...base, impact: impactIdx }, profile, view, fill, guard);
 }
 
 /* ---------- confidence: how much to trust what was measured ----------
@@ -557,8 +591,9 @@ export function pickFocus(grades, view) {
 }
 const TIMING_ROWS = ['armsFirstMs', 'crossoverMs', 'trailArmSpeed'];
 const TRAIL_HIP_ROWS = ['trailHipBack', 'trailHipBall', 'trailHipTop'];
+const BACKSWING_ROWS = ['takeawayDeg', 'trailElbowDeg', 'shoulderLoad', 'trailHipBack', 'trailHipTop'];
 const HAND_ROWS = ['pathOutDeg', 'insideDrop', 'trailArmImpactDeg', 'trailArmSpeed', 'crossoverMs'];
-export function confidence(s, sw, r, fixShare, view, fill = 1, lostAt = null) {
+export function confidence(s, sw, r, fixShare, view, fill = 1, lostAt = null, guard = true) {
   const { addr, top, impact } = sw, m = r.metrics, reasons = [], rows = {}, rowReasons = {};
   let lvl = 4;
   if (fixShare > 0.4) { lvl = 1; reasons.push(`The tracker lost both hands in ${Math.round(fixShare * 100)}% of the swing.`); }
@@ -567,6 +602,12 @@ export function confidence(s, sw, r, fixShare, view, fill = 1, lostAt = null) {
   if (!sw.addressFound) { lvl -= 1; reasons.push(sw.addressEstimated ? 'Address estimated from the start of the takeaway (no still address found).' : 'No address found; the start of the swing is a guess.'); }
   const down = s.t[impact] - s.t[top];
   if (m.tempo != null && (m.tempo < 1.5 || m.tempo > 5) || down < 0.15 || down > 0.7) { lvl -= 1; reasons.push(`Timing looks impossible (tempo ${m.tempo == null ? '–' : Math.round(m.tempo * 10) / 10} : 1, downswing ${Math.round(down * 1000)} ms): check the Video speed setting.`); }
+  // A downswing under 0.12 s or a tempo above 10:1 is not a golf swing: impact was found on the wrong frame (a clip that ends or cuts away before the downswing, or a wrong Video speed). The rows that read impact are blanked; the backswing rows stay.
+  let guarded = false;
+  if (guard && (down < 0.12 || (m.tempo != null && m.tempo > 10))) {
+    guarded = true;
+    for (const k of Object.keys(r.grades)) if (!BACKSWING_ROWS.includes(k)) { rows[k] = -9; rowReasons[k] = 'The downswing looks impossibly short, so impact was probably not found: the clip may end before the downswing or cut to another shot.' }
+  }
   if (s.S / fill < 0.08) { lvl -= 1; reasons.push('You are very small in the frame; move the camera closer or crop to the golfer.'); } // only when really tiny: the hands-lost share already counts ordinary tracking trouble
   // Impact check: at impact the hands must be back down near where they were at address.
   if (Math.abs(s.hy[impact] - s.hy[addr]) > 0.5 * s.S) { lvl = Math.min(lvl, 1); reasons.push('The impact frame could not be found reliably (the hands were not back down near address).'); }
@@ -584,7 +625,7 @@ export function confidence(s, sw, r, fixShare, view, fill = 1, lostAt = null) {
     if ((s.lHipX[impact] - s.lHipX[top]) / s.S > 0.05) { for (const k of TRAIL_HIP_ROWS) rows[k] = -9; reasons.push('Trail hip rows: the tracker mixed up your two hips.'); }
     else if (m.trailHipBack >= 0.2 && m.leadHipTop > 0.05) { for (const k of TRAIL_HIP_ROWS) rows[k] = -1; reasons.push('Hip rows: the two hips disagree in the backswing, so one may be mislabelled.'); }
   }
-  return { level: Math.max(1, lvl), name: CONF_NAMES[Math.max(1, lvl)], reasons, rows, rowReasons };
+  return { level: Math.max(1, lvl), name: CONF_NAMES[Math.max(1, lvl)], reasons, rows, rowReasons, guarded };
 }
 /** Grey out (low) or blank (nr) the grades the swing can't support, and pick the Work-on cue only from trusted rows. */
 function applyConfidence(r, view) {
