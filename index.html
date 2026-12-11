@@ -192,11 +192,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing } from './swing.js?v=49';
-import { VERSION } from './swing.js?v=49';
-const PAGE_V = 49; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing, impactFromClub } from './swing.js?v=50';
+import { VERSION } from './swing.js?v=50';
+const PAGE_V = 50; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=49';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=50';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -537,6 +537,14 @@ async function analyzeInner(file, slowOverride, opts) {
     if (!speedNote) analyseAll(slow);
   }
   runs.forEach((r) => shaftTrack(r.frames, r.swings || [], r.frames.filter((f) => f.lm)));
+  if (view === 'front') runs.forEach((r) => { // the hands are lowest a little before the club meets the ball: use the clubhead where it is tracked
+    const rows = r.frames.filter((f) => f.lm);
+    r.swings = (r.swings || []).map((sw) => {
+      const C = clubMetrics(rows, sw.idx, { hand, view, S: r.s?.S || 0.25 }); if (!C?.ok) return sw;
+      const k = impactFromClub(C.pts, rows, sw.base); if (k == null || k === sw.idx.impact) return sw;
+      const again = remeasureSwing(r.s, rows, sw.base, k, { view, fill: crop ? crop.h : 1 }); return again ? Object.assign(again, { impactFrom: 'club' }) : sw;
+    });
+  });
   $('#prog').classList.add('hide');
   showResults(runs, { slow, hand, view, fileFps, fpsA, speedNote });
 }
