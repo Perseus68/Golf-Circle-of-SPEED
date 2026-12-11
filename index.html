@@ -190,11 +190,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS } from './swing.js?v=41';
-import { VERSION } from './swing.js?v=41';
-const PAGE_V = 41; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS } from './swing.js?v=43';
+import { VERSION } from './swing.js?v=43';
+const PAGE_V = 43; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=41';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=43';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -283,6 +283,12 @@ async function getPose() {
 }
 const status = (t) => { $('#vstatus').textContent = t };
 const seek = (t) => new Promise((r) => { const f = () => { clearTimeout(to); vid.removeEventListener('seeked', f); r() }; const to = setTimeout(f, 3000); vid.addEventListener('seeked', f); vid.currentTime = t });
+const seekShow = (t) => new Promise((r) => { // land inside the frame (half a frame in) and wait until it is painted, so the picture matches the overlay
+  const half = 0.5 / ((typeof clip !== 'undefined' && clip?.fileFps) || 30);
+  const done = () => { clearTimeout(to); vid.removeEventListener('seeked', f); r() };
+  const f = () => { if (vid.requestVideoFrameCallback) { const to2 = setTimeout(done, 250); vid.requestVideoFrameCallback(() => { clearTimeout(to2); done() }) } else done() };
+  const to = setTimeout(done, 3000); vid.addEventListener('seeked', f); vid.currentTime = t + half;
+});
 
 /* Frame rate of the file: read from presented frames while it plays a moment. */
 async function detectFps() {
@@ -623,7 +629,7 @@ function renderScore(sw) {
     return `<div class="met${gr === 'low' ? ' lowv' : ''}"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span>${lowTag}${mk}</div><div class="v">${shown}<span class="note">${v == null ? '' : esc(su)}</span></div><div class="c">${esc(toReal(why, U))} Target ${esc(toReal(targetText(key, undefined, clip.view), U))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
-  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${leanFacts(sw)}${clubFacts(sw)}${toReal(armFacts(m), U)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
+  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${thighFact(sw)}${leanFacts(sw)}${clubFacts(sw)}${toReal(armFacts(m), U)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
   $('#scoreCard').classList.remove('hide');
   const p = sw.priority, pm = METRICS.find((x) => x.key === p);
   const el = $('#prio'); el.classList.remove('hide');
@@ -656,8 +662,15 @@ function armFacts(m) {
   const f = (x) => `${x.lead == null ? '–' : r0(x.lead)}° / ${x.trail == null ? '–' : r0(x.trail)}°`;
   return `<span>Arm bends, lead / trail <b>${f(a.down)} halfway down, ${f(a.impact)} at impact, ${f(a.after)} 0.1 s after</b> <span class="note">(180° = straight; shown, not graded; face-on makes the lead arm look more bent)</span></span>`;
 }
+function thighFact(sw) { // face-on, all editions: hands versus the lead thigh line at impact
+  const v = sw?.metrics?.handsOverThigh; if (clip?.view !== 'front') return '';
+  if (v == null) return '';
+  const h = +settings.height, inch = h ? v * .28 * h / 2.54 : null, txt = inch != null ? `${Math.abs(inch) < 0.5 ? 'in line' : r0(Math.abs(inch) * 2) / 2 + ' in ' + (inch > 0 ? 'ahead of' : 'behind')}` : `${r2(v)} torso lengths`;
+  return `<span>Hands at impact versus the lead thigh <b>${txt}${inch != null && Math.abs(inch) >= 0.5 ? ' the thigh' : ''}</b> <span class="note">(hand dot to the hip-knee line; in line is about right for a driver, a bit ahead for irons; shown, not graded)</span></span>`;
+}
 function leanFacts(sw) { // shaft lean at impact: face-on, Pro, from the clubhead tapped in the review
-  if (!isPro() || clip?.view !== 'front') return '';
+  if (clip?.view !== 'front') return '';
+  if (!isPro()) return `<span>Shaft lean at impact <span class="note">(Pro edition: turn on Settings, Edition, Pro, then press “Mark clubhead” under the video)</span></span>`;
   const L = sw?.lean, club = settings.club || 'driver', T = LEAN_TARGETS[club] || LEAN_TARGETS.iron;
   if (!L) return `<span>Shaft lean at impact <b>not marked</b> <span class="note">(press “Mark clubhead” under the video, step to impact and tap the clubhead)</span></span>`;
   const g = gradeLean(club, L.deg), tag = { good: 'on model', ok: 'close', work: 'work on this', na: '' }[g];
@@ -799,7 +812,7 @@ function drawFrame(lm) {
 }
 function rvDraw() { const f = frameAt(vid.currentTime); drawFrame(f?.lm); $('#rvTime').textContent = `${(vid.currentTime / (clip?.slow || 1)).toFixed(2)} s` }
 function rvLoop() { rvDraw(); if (!vid.paused) drawState.raf = requestAnimationFrame(rvLoop) }
-async function goTo(vt) { if (!vid.getAttribute('src')) { drawFrame(frameAt(vt)?.lm); return } vid.pause(); await seek(vt); rvDraw() }
+async function goTo(vt) { if (!vid.getAttribute('src')) { drawFrame(frameAt(vt)?.lm); return } vid.pause(); await seekShow(vt); rvDraw() }
 $('#phases').addEventListener('click', (e) => { const b = e.target.closest('[data-vt]'); if (b) goTo(+b.dataset.vt) });
 $('#swingPick').addEventListener('click', (e) => { const b = e.target.closest('[data-sw]'); if (b) selectSwing(+b.dataset.sw) });
 $('#rvPlay').addEventListener('click', () => { if (vid.paused) { vid.playbackRate = +$('#rvSpeed').value; vid.play(); rvLoop() } else vid.pause() });

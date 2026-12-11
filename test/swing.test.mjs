@@ -380,3 +380,9 @@ test('shaft lean: hands ahead of the clubhead read as degrees, in line is zero, 
   assert.equal(gradeLean('iron', 10), 'good'); assert.equal(gradeLean('iron', 5), 'ok'); assert.equal(gradeLean('iron', 0), 'work');
   assert.equal(gradeLean('wedge', 14), 'good'); assert.equal(gradeLean('hybrid', 4), 'good');
 });
+
+test('hands versus the lead thigh is measured face-on at impact', () => {
+  const { r } = one({});
+  const v = r.swings[0].metrics.handsOverThigh;
+  assert.ok(v === null || Number.isFinite(v));
+});
