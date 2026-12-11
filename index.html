@@ -91,7 +91,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
         <label>Camera<select id="view"><option value="front">Front (face-on)</option><option value="behind">Behind (down-the-line)</option></select></label>
         <label>Golfer<select id="hand"><option value="R">Right-handed</option><option value="L">Left-handed</option></select></label>
         <label>Edition<select id="edition"><option value="base">Base</option><option value="pro">Pro</option></select></label>
-        <label>Club<select id="club"><option value="driver">Driver</option><option value="iron">Iron or wood off the ground</option></select></label>
+        <label>Club<select id="club"><option value="driver">Driver (or wood off a tee)</option><option value="hybrid">Hybrid or long iron</option><option value="iron">Mid-iron</option><option value="wedge">Wedge</option></select></label>
         <label>Video speed (file or tab)<select id="slow"><option value="1">Normal speed</option><option value="2">½ speed (slowed 2×)</option><option value="4">¼ speed (slowed 4×)</option><option value="8">⅛ speed (slowed 8×)</option></select></label>
                 <label>Tracking<select id="detail"><option value="60">Quick</option><option value="120" selected>Normal</option><option value="999">Every frame (slowest)</option></select></label>
         <label style="grid-column:span 2;min-width:0">Your height<span style="display:flex;gap:6px"><input id="height" type="number" inputmode="decimal" placeholder="optional" style="flex:1 1 7em;min-width:6em"><select id="hunit" style="flex:0 0 auto;width:auto"><option value="cm">cm</option><option value="in">inches</option></select></span></label>
@@ -112,7 +112,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
       <button id="tabStop" class="pri hide" type="button">Stop and analyse</button>
       <div id="swingPick" class="bar hide"></div>
       <div id="review" class="sec hide" style="gap:8px">
-        <div class="bar"><button id="rvBack" type="button" aria-label="Back one frame">◀ Frame</button><button id="rvPlay" class="pri" type="button">Play</button><button id="rvFwd" type="button" aria-label="Forward one frame">Frame ▶</button><label class="chk">Speed<select id="rvSpeed"><option value=".125">⅛×</option><option value=".25" selected>¼×</option><option value=".5">½×</option><option value="1">1×</option></select></label><button id="rvSnap" type="button" class="hide">Snapshot</button><span class="note" id="rvTime"></span></div>
+        <div class="bar"><button id="rvBack" type="button" aria-label="Back one frame">◀ Frame</button><button id="rvPlay" class="pri" type="button">Play</button><button id="rvFwd" type="button" aria-label="Forward one frame">Frame ▶</button><label class="chk">Speed<select id="rvSpeed"><option value=".125">⅛×</option><option value=".25" selected>¼×</option><option value=".5">½×</option><option value="1">1×</option></select></label><button id="rvSnap" type="button" class="hide">Snapshot</button><button id="rvLean" type="button" class="hide">Mark clubhead</button><span class="note" id="rvTime"></span></div>
         <div class="bar" id="phases"></div>
         <div class="legend"><span><i style="background:var(--back)"></i>Backswing</span><span><i style="background:var(--down)"></i>Downswing</span><span><i style="background:var(--gold)"></i>Follow-through</span><span id="lgClub"><i style="background:#2f7bff"></i><i style="background:#ff2d2d"></i><i style="background:#ffe14d"></i>Clubhead: back, down, max speed</span><span id="lgCross"><i style="background:#fff;outline:1px solid var(--line)"></i>Trail hand passes lead hand</span></div>
         <button id="newClip" type="button" style="justify-self:start">Analyse another video</button>
@@ -190,11 +190,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics } from './swing.js?v=40';
-import { VERSION } from './swing.js?v=40';
-const PAGE_V = 40; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS } from './swing.js?v=41';
+import { VERSION } from './swing.js?v=41';
+const PAGE_V = 41; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=40';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=41';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -215,7 +215,7 @@ $('#height').addEventListener('change', (e) => { const v = parseFloat(e.target.v
 $('#hunit').addEventListener('change', (e) => { settings.hunit = e.target.value; saveSettings(); showHeight() });
 if (/[?&]pro=1\b/.test(location.search)) settings.edition = 'pro';
 const isPro = () => settings.edition === 'pro';
-for (const k of ['view', 'hand', 'edition', 'club', 'slow', 'detail', 'coach', 'olUrl', 'olModel']) { $('#' + k).value = settings[k] ?? ''; $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.value; localStorage.setItem(SKEY, JSON.stringify(settings)); if (k === 'view') tip(); if (k === 'coach' || k === 'olUrl') coachUi() }) }
+for (const k of ['view', 'hand', 'edition', 'club', 'slow', 'detail', 'coach', 'olUrl', 'olModel']) { $('#' + k).value = settings[k] ?? ''; $('#' + k).addEventListener('change', (e) => { settings[k] = e.target.value; localStorage.setItem(SKEY, JSON.stringify(settings)); if (k === 'view') tip(); if (k === 'club' && cur) renderScore(cur); if (k === 'coach' || k === 'olUrl') coachUi() }) }
 const TIPS = { front: 'Phone on a tripod facing you, at hand height, 3 to 4 m away, whole body and club in frame.', behind: 'Phone on a tripod behind you, on the line through your hands, pointing at the target, at hand height.' };
 function tip() { $('#dropTip').textContent = TIPS[settings.view] + ' Slow motion (120 or 240 fps) gives the best timing. One clip can hold several swings. Not measured from this view: ' + notMeasured(settings.view).join(', ').toLowerCase() + (settings.view === 'behind' ? ', plus arm bends, ball position and clubhead speed' : '') + '.' }
 tip();
@@ -562,12 +562,12 @@ $('#viewAsk').addEventListener('click', (e) => {
 });
 
 function selectSwing(i) {
-  markKey = null;
+  markKey = null; leanMode = false;
   cur = clip.swings[i]; keyframes = null;
   if (!cur.club) { const S = cur.run.s?.S || 0.25; cur.club = clubMetrics(cur.run.rows, cur.idx, { hand: clip.hand, view: clip.view, S }) }
   if (cur.club?.ballPos != null) { cur.metrics.ballPos = cur.club.ballPos; cur.grades.ballPos = (settings.club || 'driver') === 'driver' ? cur.club.ballGrade : 'na' } // the ball-position rule is for the driver
   $$('#swingPick button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.sw === i));
-  renderScore(cur);
+  renderScore(cur); leanUi();
   const rows = cur.run.rows, ix = cur.idx;
   const ph = [['Address', ix.addr], ['Top', ix.top], ['Impact', ix.impact], ...(ix.cross >= 0 && clip.view === 'front' ? [['Hands pass', ix.cross]] : []), ['Finish', ix.fin]];
   $('#lgCross').classList.toggle('hide', clip.view !== 'front');
@@ -623,7 +623,7 @@ function renderScore(sw) {
     return `<div class="met${gr === 'low' ? ' lowv' : ''}"><div><b>${esc(name)}</b> <span class="pill ${gr}">${GRADE[gr]}</span>${lowTag}${mk}</div><div class="v">${shown}<span class="note">${v == null ? '' : esc(su)}</span></div><div class="c">${esc(toReal(why, U))} Target ${esc(toReal(targetText(key, undefined, clip.view), U))}. ${esc(cue)}</div></div>`;
   }).join('');
   const h = +settings.height, mps = h ? m.peakHandSpeed * .28 * h / 100 : null;
-  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${clubFacts(sw)}${toReal(armFacts(m), U)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
+  $('#facts').innerHTML = `<span>Peak hand speed <b>${mps ? r0(mps * 10) / 10 + ' m/s' : r0(m.peakHandSpeed * 10) / 10 + ' torso/s'}</b></span>${clip.view === 'front' ? `<span>Trail-hand speed edge <b>${m.speedGap == null ? '–' : r0(m.speedGap * 10) / 10 + ' torso/s'}</b></span>` : ''}${leanFacts(sw)}${clubFacts(sw)}${toReal(armFacts(m), U)}<span>Tempo <b>${m.tempo ? r0(m.tempo * 10) / 10 + ' : 1' : '–'}</b></span><span>Downswing <b>${r0(m.downswingS * 1000)} ms</b></span>`;
   $('#scoreCard').classList.remove('hide');
   const p = sw.priority, pm = METRICS.find((x) => x.key === p);
   const el = $('#prio'); el.classList.remove('hide');
@@ -655,6 +655,14 @@ function armFacts(m) {
   const a = m.armBends; if (!a || clip.view !== 'front') return '';
   const f = (x) => `${x.lead == null ? '–' : r0(x.lead)}° / ${x.trail == null ? '–' : r0(x.trail)}°`;
   return `<span>Arm bends, lead / trail <b>${f(a.down)} halfway down, ${f(a.impact)} at impact, ${f(a.after)} 0.1 s after</b> <span class="note">(180° = straight; shown, not graded; face-on makes the lead arm look more bent)</span></span>`;
+}
+function leanFacts(sw) { // shaft lean at impact: face-on, Pro, from the clubhead tapped in the review
+  if (!isPro() || clip?.view !== 'front') return '';
+  const L = sw?.lean, club = settings.club || 'driver', T = LEAN_TARGETS[club] || LEAN_TARGETS.iron;
+  if (!L) return `<span>Shaft lean at impact <b>not marked</b> <span class="note">(press “Mark clubhead” under the video, step to impact and tap the clubhead)</span></span>`;
+  const g = gradeLean(club, L.deg), tag = { good: 'on model', ok: 'close', work: 'work on this', na: '' }[g];
+  const fore = L.armDeg == null ? '' : ` Shaft versus lead forearm <b>${r0(Math.abs(L.armDeg))}°</b> <span class="note">(shown, not graded; 0° is in line)</span>`;
+  return `<span>Shaft lean at impact <b>${L.deg == null ? '–' : r0(L.deg) + '°'}</b> <span class="note">(${T.name}: about ${T.aim}°, hands ahead of the clubhead; <b>${tag}</b>; from the clubhead you tapped)</span>${fore}</span>`;
 }
 function clubFacts(sw) {
   const C = sw.club; $('#lgClub')?.classList.toggle('hide', !C?.ok);
@@ -779,6 +787,11 @@ function drawFrame(lm) {
     if (ix.cross >= 0 && clip.view === 'front') { const q = rows[ix.cross].lm, [x, y] = P(q[ix.cross >= 0 ? (clip.hand === 'L' ? 15 : 16) : 16]); octx.fillStyle = '#fff'; octx.beginPath(); octx.arc(x, y, 6 * d, 0, 7); octx.fill() }
   }
   if (!lm) return;
+  if (cur?.lean && isPro() && clip?.view === 'front' && Math.abs(vid.currentTime - cur.lean.vt) < 0.08) { // the shaft you marked: grip to clubhead
+    const [x1, y1] = P(cur.lean.hands), [x2, y2] = P(cur.lean.tap);
+    octx.strokeStyle = '#ffd400'; octx.lineWidth = 3 * d; octx.beginPath(); octx.moveTo(x1, y1); octx.lineTo(x2, y2); octx.stroke();
+    octx.fillStyle = '#ffd400'; octx.beginPath(); octx.arc(x2, y2, 6 * d, 0, 7); octx.fill();
+  }
   octx.strokeStyle = 'rgba(255,255,255,.85)'; octx.lineWidth = 2.5 * d;
   BONES.forEach(([a, b]) => { const [x1, y1] = P(lm[a]), [x2, y2] = P(lm[b]); octx.beginPath(); octx.moveTo(x1, y1); octx.lineTo(x2, y2); octx.stroke() });
   // One grip point: the hands hold the club together.
@@ -799,7 +812,21 @@ $('#rvSnap').addEventListener('click', () => { // Pro: the current frame with th
   x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); try { x.drawImage(vid, ox, oy, w, hh) } catch (e) { } x.drawImage(ov, 0, 0);
   const a = document.createElement('a'); a.download = `swing-${markKey || 'overlay'}-${Date.now()}.png`; a.href = c.toDataURL('image/png'); a.click();
 });
-const proUi = () => { $('#rvSnap').classList.toggle('hide', !isPro()); if (!isPro()) markKey = null; if (cur) { renderScore(cur); rvDraw() } };
+let leanMode = false;
+const leanOk = () => isPro() && clip?.view === 'front' && cur;
+function leanUi() { const b = $('#rvLean'); b.classList.toggle('hide', !leanOk()); b.textContent = leanMode ? 'Tap the clubhead on the video…' : cur?.lean ? 'Re-mark clubhead' : 'Mark clubhead'; b.setAttribute('aria-pressed', leanMode); ov.style.cursor = leanMode ? 'crosshair' : ''; ov.style.touchAction = leanMode ? 'none' : '' }
+$('#rvLean').addEventListener('click', () => { leanMode = !leanMode; if (leanMode && cur) goTo(cur.run.rows[cur.idx.impact].vt); leanUi() });
+ov.addEventListener('pointerdown', (e) => {
+  if (!leanMode || !leanOk()) return;
+  const r = ov.getBoundingClientRect(), d = devicePixelRatio, { w, hh, ox, oy } = box(), tap = { x: ((e.clientX - r.left) * d - ox) / w, y: ((e.clientY - r.top) * d - oy) / hh };
+  const f = frameAt(vid.currentTime); if (!f?.lm || tap.x < 0 || tap.x > 1 || tap.y < 0 || tap.y > 1) return;
+  const lm = f.lm, ar = (vid.videoWidth || 16) / (vid.videoHeight || 9), hands = { x: (lm[15].x + lm[16].x) / 2, y: (lm[15].y + lm[16].y) / 2 }, deg = shaftLean(hands, tap, clip.hand, ar);
+  const lead = clip.hand === 'L' ? [12, 14, 16] : [11, 13, 15], el = lm[lead[1]], wr = lm[lead[2]], sg = clip.hand === 'L' ? -1 : 1; // the lead forearm points from elbow to wrist
+  const arm = Math.atan2(sg * (wr.x - el.x) * ar, wr.y - el.y) * 180 / Math.PI;
+  cur.lean = { tap, hands, vt: f.vt ?? vid.currentTime, deg, armDeg: deg == null ? null : deg - arm };
+  leanMode = false; leanUi(); renderScore(cur); rvDraw();
+});
+const proUi = () => { leanUi(); $('#rvSnap').classList.toggle('hide', !isPro()); if (!isPro()) markKey = null; if (cur) { renderScore(cur); rvDraw() } };
 $('#edition').addEventListener('change', proUi); proUi();
 $('#rvBack').addEventListener('click', () => stepFrame(-1)); $('#rvFwd').addEventListener('click', () => stepFrame(1));
 new ResizeObserver(() => { sizeOverlay(); if (clip) rvDraw() }).observe(ov);

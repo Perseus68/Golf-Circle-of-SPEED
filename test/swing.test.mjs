@@ -366,3 +366,17 @@ test('face-on head movement has a wider target than from behind', async () => {
   assert.match(targetText('headDrift', undefined, 'front'), /0\.4/);
   assert.match(targetText('headDrift', undefined, 'behind'), /0\.2/);
 });
+
+test('shaft lean: hands ahead of the clubhead read as degrees, in line is zero, left-handers mirror', async () => {
+  const { shaftLean, gradeLean } = await import('../swing.js');
+  const ar = 16 / 9, hands = { x: 0.5, y: 0.4 }, dy = 0.3;
+  const tapAt = (d, sign = 1) => ({ x: 0.5 - sign * Math.tan(d * Math.PI / 180) * dy / ar, y: 0.4 + dy });
+  assert.ok(Math.abs(shaftLean(hands, tapAt(10), 'R', ar) - 10) < 1e-6);
+  assert.ok(Math.abs(shaftLean(hands, tapAt(0), 'R', ar)) < 1e-6);
+  assert.ok(Math.abs(shaftLean(hands, tapAt(10, -1), 'L', ar) - 10) < 1e-6);
+  assert.ok(shaftLean(hands, tapAt(-6), 'R', ar) < 0); // hands behind the clubhead
+  assert.equal(shaftLean(hands, { x: 0.5, y: 0.41 }, 'R', ar), null); // clubhead not below the hands
+  assert.equal(gradeLean('driver', 0), 'good'); assert.equal(gradeLean('driver', 12), 'work');
+  assert.equal(gradeLean('iron', 10), 'good'); assert.equal(gradeLean('iron', 5), 'ok'); assert.equal(gradeLean('iron', 0), 'work');
+  assert.equal(gradeLean('wedge', 14), 'good'); assert.equal(gradeLean('hybrid', 4), 'good');
+});
