@@ -114,7 +114,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
       <button id="tabStop" class="pri hide" type="button">Stop and analyse</button>
       <div id="swingPick" class="bar hide"></div>
       <div id="review" class="sec hide" style="gap:8px">
-        <div class="bar"><button id="rvBack" type="button" aria-label="Back one frame">◀ Frame</button><button id="rvPlay" class="pri" type="button">Play</button><button id="rvFwd" type="button" aria-label="Forward one frame">Frame ▶</button><label class="chk">Speed<select id="rvSpeed"><option value=".125">⅛×</option><option value=".25" selected>¼×</option><option value=".5">½×</option><option value="1">1×</option></select></label><button id="rvSnap" type="button" class="hide">Snapshot</button><button id="rvLean" type="button" class="hide">Mark clubhead</button><button id="rvBig" type="button">Bigger video</button><button id="rvZoomOut" type="button" aria-label="Zoom out">Zoom −</button><button id="rvZoomIn" type="button" aria-label="Zoom in">Zoom +</button><span class="note" id="rvTime"></span></div>
+        <div class="bar"><button id="rvBack" type="button" aria-label="Back one frame">◀ Frame</button><button id="rvPlay" class="pri" type="button">Play</button><button id="rvFwd" type="button" aria-label="Forward one frame">Frame ▶</button><label class="chk">Speed<select id="rvSpeed"><option value=".125">⅛×</option><option value=".25" selected>¼×</option><option value=".5">½×</option><option value="1">1×</option></select></label><button id="rvSnap" type="button" class="hide">Snapshot</button><button id="rvLean" type="button" class="hide">Mark clubhead</button><button id="rvImpact" type="button">Set impact here</button><button id="rvImpactAuto" type="button" class="hide">Use automatic impact</button><button id="rvBig" type="button">Bigger video</button><button id="rvZoomOut" type="button" aria-label="Zoom out">Zoom −</button><button id="rvZoomIn" type="button" aria-label="Zoom in">Zoom +</button><span class="note" id="rvTime"></span></div>
         <div class="bar" id="phases"></div>
         <div class="legend"><span><i style="background:var(--back)"></i>Backswing</span><span><i style="background:var(--down)"></i>Downswing</span><span><i style="background:var(--gold)"></i>Follow-through</span><span id="lgClub"><i style="background:#2f7bff"></i><i style="background:#ff2d2d"></i><i style="background:#ffe14d"></i>Clubhead: back, down, max speed</span><span id="lgCross"><i style="background:#fff;outline:1px solid var(--line)"></i>Trail hand passes lead hand</span></div>
         <button id="newClip" type="button" style="justify-self:start">Analyse another video</button>
@@ -192,11 +192,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS } from './swing.js?v=46';
-import { VERSION } from './swing.js?v=46';
-const PAGE_V = 46; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing } from './swing.js?v=47';
+import { VERSION } from './swing.js?v=47';
+const PAGE_V = 47; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=46';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=47';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -577,7 +577,7 @@ $('#viewAsk').addEventListener('click', (e) => {
   if (!$('#viewAsk').classList.contains('hide') && clip.view === v) $('#viewAsk').classList.add('hide');
 });
 
-function selectSwing(i) {
+function selectSwing(i, keepFrame = false) {
   markKey = null; leanMode = false;
   cur = clip.swings[i]; keyframes = null;
   if (!cur.club) { const S = cur.run.s?.S || 0.25; cur.club = clubMetrics(cur.run.rows, cur.idx, { hand: clip.hand, view: clip.view, S }) }
@@ -587,9 +587,10 @@ function selectSwing(i) {
   const rows = cur.run.rows, ix = cur.idx;
   const ph = [['Address', ix.addr], ['Top', ix.top], ['Impact', ix.impact], ...(ix.cross >= 0 && clip.view === 'front' ? [['Hands pass', ix.cross]] : []), ['Finish', ix.fin]];
   $('#lgCross').classList.toggle('hide', clip.view !== 'front');
-  $('#phases').innerHTML = '<span class="note">Jump to:</span>' + ph.map(([n, k]) => `<button type="button" data-vt="${rows[k].vt}">${n}</button>`).join('');
+  $('#phases').innerHTML = `<span class="note">Jump to${cur.manualImpact ? ' (impact set by you)' : ''}:</span>` + ph.map(([n, k]) => `<button type="button" data-vt="${rows[k].vt}">${n}</button>`).join('');
   $('#saveSwing').disabled = false; $('#askSwing').disabled = false; $('#swingAI').classList.add('hide');
-  goTo(rows[ix.addr].vt);
+  $('#rvImpactAuto').classList.toggle('hide', !cur.manualImpact);
+  if (keepFrame) rvDraw(); else goTo(rows[ix.addr].vt);
 }
 
 /* ---------- scorecard ---------- */
@@ -860,10 +861,23 @@ $('#rvSnap').addEventListener('click', () => { // Pro: the current frame with th
 });
 function setBig(on) { $('#stage').classList.toggle('big', on); $('#rvBig').textContent = on ? 'Normal size' : 'Bigger video'; sizeOverlay(); if (clip) rvDraw(); if (on) $('#stage').scrollIntoView({ block: 'start', behavior: 'smooth' }) }
 $('#rvBig').addEventListener('click', () => setBig(!$('#stage').classList.contains('big')));
+function setImpact(k) { // re-measure the swing with impact on frame row k, or back to the automatic frame
+  const rows = cur.run.rows, i = clip.swings.indexOf(cur);
+  const r = remeasureSwing(cur.run.s, rows, cur.base, k, { view: clip.view, fill: crop ? crop.h : 1 });
+  if (!r) { status('Impact has to be after the top and before the finish of this swing.'); return }
+  Object.assign(cur, r, { club: null, smooth: null }); cur.manualImpact = k !== cur.autoImpact; selectSwing(i, true);
+}
+$('#rvImpact').addEventListener('click', () => {
+  if (!cur) return; const rows = cur.run.rows, t = shownVt != null && Math.abs(shownVt - vid.currentTime) < 0.25 ? shownVt : vid.currentTime, f = frameAt(t);
+  let k = rows.indexOf(f); if (k < 0) { let best = 1e9; rows.forEach((r, j) => { const d = Math.abs(r.vt - t); if (d < best) { best = d; k = j } }) }
+  if (cur.autoImpact == null) cur.autoImpact = cur.base.impact;
+  setImpact(k);
+});
+$('#rvImpactAuto').addEventListener('click', () => { if (cur?.autoImpact != null) setImpact(cur.autoImpact) });
 let leanMode = false;
 const leanOk = () => isPro() && clip?.view === 'front' && cur;
 function leanUi() { const b = $('#rvLean'); b.classList.toggle('hide', !leanOk()); b.textContent = leanMode ? 'Tap the clubhead on the video…' : cur?.lean ? 'Re-mark clubhead' : 'Mark clubhead'; b.setAttribute('aria-pressed', leanMode); ov.style.cursor = leanMode ? 'crosshair' : ''; ov.style.touchAction = leanMode ? 'none' : '' }
-$('#rvLean').addEventListener('click', () => { leanMode = !leanMode; if (leanMode && cur) goTo(cur.run.rows[cur.idx.impact].vt); leanUi() });
+$('#rvLean').addEventListener('click', () => { leanMode = !leanMode; leanUi() }); // taps the frame on screen: step to the frame you want first
 ov.addEventListener('pointerdown', (e) => {
   if (!leanMode || !leanOk()) return;
   const r = ov.getBoundingClientRect(), d = devicePixelRatio, { w, hh, ox, oy } = box(), zs = r.width / ov.clientWidth, tap = { x: ((e.clientX - r.left) / zs * d - ox) / w, y: ((e.clientY - r.top) / zs * d - oy) / hh };
