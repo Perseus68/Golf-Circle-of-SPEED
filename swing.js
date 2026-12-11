@@ -1,4 +1,4 @@
-export const VERSION = 40; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
+export const VERSION = 41; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
 // Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
 // Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
 //
@@ -665,4 +665,25 @@ export function clubMetrics(rows, sw, { hand = 'R', view = 'front', S = 0.25 } =
     if (p0 && p1 && a < impact && Math.hypot(p1.x - p0.x, p1.y - p0.y) > 0.1 * S) out.pathDeg = Math.atan2(p1.x - p0.x, p1.y - p0.y) * 180 / Math.PI;
   }
   return out;
+}
+
+/* ---------- shaft lean at impact (face-on, tapped by the user) ---------- */
+// Degrees the hands are ahead of the clubhead toward the target, seen face-on. User's numbers: driver (or wood off a tee) about 0,
+// hybrid about 4, mid-iron about 10, wedge up toward 14. The bands around them are first guesses until checked on more swings.
+export const LEAN_TARGETS = {
+  driver: { name: 'Driver', aim: 0,  good: [-2, 3],  ok: [-5, 6] },
+  hybrid: { name: 'Hybrid or long iron', aim: 4, good: [1, 7], ok: [-1, 10] },
+  iron:   { name: 'Mid-iron', aim: 10, good: [7, 13], ok: [4, 16] },
+  wedge:  { name: 'Wedge', aim: 14, good: [10, 17], ok: [7, 20] },
+};
+/** hands, tap: image points (0..1). ar = video width / height. Positive = hands ahead of the clubhead toward the target. */
+export function shaftLean(hands, tap, hand = 'R', ar = 1) {
+  const sign = hand === 'L' ? -1 : 1, dx = sign * (hands.x - tap.x) * ar, dy = (tap.y - hands.y);
+  if (!(dy > 0.02)) return null; // the clubhead must be below the hands
+  return deg(Math.atan2(dx, dy));
+}
+export function gradeLean(club, lean) {
+  const t = LEAN_TARGETS[club] || LEAN_TARGETS.iron;
+  if (lean == null) return 'na';
+  return lean >= t.good[0] && lean <= t.good[1] ? 'good' : lean >= t.ok[0] && lean <= t.ok[1] ? 'ok' : 'work';
 }
