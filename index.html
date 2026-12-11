@@ -631,7 +631,8 @@ function renderScore(sw) {
   const m = sw.metrics, g = sw.grades, METRICS = metricsFor(clip.view), U = lenUnits(m);
   const C = sw.confidence;
   const confBox = C ? `<div class="met"><div><b>Confidence: ${esc(C.name)}</b></div><div class="c">${C.reasons.length ? esc(C.reasons.join(' ')) : 'The tracker saw the whole swing clearly.'}${C.level === 2 ? ' Rows are graded but less certain than usual.' : C.level <= 1 ? ' Blank rows are not graded.' : ''}${U ? ` Distances in ${U.u === 'in' ? 'inches' : 'cm'} from your height (about ±10 to 15%).` : ' Enter your height to see distances in inches or cm.'}</div></div>` : '';
-  $('#mets').innerHTML = confBox + METRICS.map(({ key, name, unit, cue }) => {
+  const LR = leanRow(sw);
+  $('#mets').innerHTML = confBox + (LR ? LR.html : '') + METRICS.map(({ key, name, unit, cue }) => {
     const gr = g[key], v = gr === 'nr' ? null : m[key];
     const why = gr === 'nr' ? 'Not reliable in this clip: ' + (C?.reasons.join(' ') || '') : v == null ? (key === 'crossoverMs' ? 'The trail hand never passed the lead hand on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
     const len = U && unit === ' torso lengths' && v != null, shown = len ? String(Math.round(v * U.k * 10) / 10) : fmtVal(key, v), su = len ? ' ' + U.u : unit;
@@ -644,7 +645,9 @@ function renderScore(sw) {
   $('#scoreCard').classList.remove('hide');
   const p = sw.priority, pm = METRICS.find((x) => x.key === p);
   const el = $('#prio'); el.classList.remove('hide');
+  const leanWork = LR && LR.gr === 'work' ? `<div style="margin-top:8px"><b style="font-size:17px">Shaft lean at impact</b><span>Shaft lean at impact: Work on this. ${esc(LR.cue)}</span></div>` : '';
   if (!p && C && C.level <= 1) { el.className = 'prio'; el.innerHTML = `<b>Not enough to go on in this clip</b><span class="muted">${esc(C.reasons.join(' '))}</span>` }
+  else if (!p && leanWork) { el.className = 'prio'; el.innerHTML = `<b>Work on</b>${leanWork}` }
   else if (!p) { el.className = 'prio good'; el.innerHTML = `<b>Every cue is on model</b><span class="muted">Keep grooving it, and film again next session to check the trend.</span>` }
   else { // up to two: the user's fundamentals first, in order
     const items = (sw.focus?.length ? sw.focus : [{ key: p, name: pm.name, fundamental: null }]).map((f) => {
@@ -652,7 +655,7 @@ function renderScore(sw) {
       const head = f.fundamental ? `Fundamental ${f.fundamental}: ${f.name}` : f.name;
       return `<div style="margin-top:8px"><b style="font-size:17px">${esc(head)}${low}</b><span>${esc(row?.name || '')}: ${esc(GRADE[g[f.key]] || '')}. ${esc(row?.cue || '')}</span></div>`;
     }).join('');
-    el.className = 'prio'; el.innerHTML = `<b>Work on</b>${items}`;
+    el.className = 'prio'; el.innerHTML = `<b>Work on</b>${items}${leanWork}`;
   }
   const miss = notMeasured(clip.view), other = clip.view === 'behind' ? 'face-on' : 'behind';
   const missTxt = `<div class="note" style="margin-top:8px">Not measured from this view (film ${other} for these): ${esc(miss.join(', ').toLowerCase())}${clip.view === 'behind' ? ', arm bends, ball position and clubhead speed' : ''}.</div>`;
@@ -679,14 +682,19 @@ function thighFact(sw) { // face-on, all editions: hands versus the lead thigh l
   const h = +settings.height, inch = h ? v * .28 * h / 2.54 : null, txt = inch != null ? `${Math.abs(inch) < 0.5 ? 'in line' : r0(Math.abs(inch) * 2) / 2 + ' in ' + (inch > 0 ? 'ahead of' : 'behind')}` : `${r2(v)} torso lengths`;
   return `<span>Hands at impact versus the lead thigh <b>${txt}${inch != null && Math.abs(inch) >= 0.5 ? ' the thigh' : ''}</b> <span class="note">(hand dot to the hip-knee line; in line is about right for a driver, a bit ahead for irons; shown, not graded)</span></span>`;
 }
-function leanFacts(sw) { // shaft lean at impact: face-on, Pro, from the clubhead tapped in the review
+function leanFacts(sw) { // face-on: Base hint, and for Pro the shaft versus lead forearm angle (the lean itself is the graded row at the top of the scorecard)
   if (clip?.view !== 'front') return '';
   if (!isPro()) return `<span>Shaft lean at impact <span class="note">(Pro edition: turn on Settings, Edition, Pro, then press “Mark clubhead” under the video)</span></span>`;
-  const L = sw?.lean, club = settings.club || 'driver', T = LEAN_TARGETS[club] || LEAN_TARGETS.iron;
-  if (!L) return `<span>Shaft lean at impact <b>not marked</b> <span class="note">(press “Mark clubhead” under the video, step to impact and tap the clubhead)</span></span>`;
-  const g = gradeLean(club, L.deg), tag = { good: 'on model', ok: 'close', work: 'work on this', na: '' }[g];
-  const fore = L.armDeg == null ? '' : ` Shaft versus lead forearm <b>${r0(Math.abs(L.armDeg))}°</b> <span class="note">(shown, not graded; 0° is in line)</span>`;
-  return `<span>Shaft lean at impact <b>${L.deg == null ? '–' : r0(L.deg) + '°'}</b> <span class="note">(${T.name}: about ${T.aim}°, hands ahead of the clubhead; <b>${tag}</b>; from the clubhead you tapped)</span>${fore}</span>`;
+  const L = sw?.lean; if (!L || L.armDeg == null) return '';
+  return `<span>Shaft versus lead forearm <b>${r0(Math.abs(L.armDeg))}°</b> <span class="note">(shown, not graded; 0° is in line)</span></span>`;
+}
+function leanRow(sw) { // Pro, face-on: shaft lean at impact as a main, graded row
+  if (!isPro() || clip?.view !== 'front') return null;
+  const club = settings.club || 'driver', T = LEAN_TARGETS[club] || LEAN_TARGETS.iron, L = sw.lean, deg = L?.deg ?? null, gr = deg == null ? 'na' : gradeLean(club, deg);
+  const dir = deg == null || gr === 'good' ? '' : deg < T.good[0] ? 'Too little forward lean: the shaft is too upright or leaning back. ' : deg > T.good[1] ? 'Too much forward lean: the hands are well ahead of the clubhead. ' : '';
+  const cue = `${dir}Hands ahead of the clubhead at impact, toward the target. ${T.name}: about ${T.aim}° (on model ${T.good[0]} to ${T.good[1]}°, close ${T.ok[0]} to ${T.ok[1]}°). Irons lean the shaft forward, hybrids to wedges about 4 to 14° (wedges toward the top), the driver about 0°.`;
+  const why = deg == null ? 'Step the video to the frame where the club meets the ball, press Mark clubhead and tap the clubhead.' : `Read from the clubhead you tapped (${deg < 0 ? 'the hands are behind the clubhead' : 'the hands are ahead of the clubhead'}).`;
+  return { gr, deg, club, T, cue, html: `<div class="met"><div><b>Shaft lean at impact</b> <span class="pill ${gr}">${GRADE[gr]}</span> <button type="button" data-leanmark="1" style="padding:2px 10px;font-size:13px">${deg == null ? 'Mark clubhead' : 'Re-mark'}</button></div><div class="v">${deg == null ? '–' : r0(deg) + '°'}</div><div class="c">${esc(why)} ${esc(cue)}</div></div>` };
 }
 function clubFacts(sw) {
   const C = sw.club; $('#lgClub')?.classList.toggle('hide', !C?.ok);
@@ -860,7 +868,7 @@ const stepFrame = (dir) => { // move to the previous or next real video frame, f
   if (j < 0 || j >= f.length) return;
   return goTo(f[j].vt);
 };
-$('#mets').addEventListener('click', (e) => { const b = e.target.closest('[data-mark]'); if (!b) return; markKey = markKey === b.dataset.mark ? null : b.dataset.mark; renderScore(cur); rvDraw() });
+$('#mets').addEventListener('click', (e) => { if (e.target.closest('[data-leanmark]')) { $('#stage').scrollIntoView({ block: 'start', behavior: 'smooth' }); if (!leanMode) $('#rvLean').click(); return } const b = e.target.closest('[data-mark]'); if (!b) return; markKey = markKey === b.dataset.mark ? null : b.dataset.mark; renderScore(cur); rvDraw() });
 $('#rvSnap').addEventListener('click', () => { // Pro: the current frame with the overlay, as a picture
   const c = document.createElement('canvas'); c.width = ov.width; c.height = ov.height; const x = c.getContext('2d'), { w, hh, ox, oy } = box();
   x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); try { x.drawImage(vid, ox, oy, w, hh) } catch (e) { } x.drawImage(ov, 0, 0);
