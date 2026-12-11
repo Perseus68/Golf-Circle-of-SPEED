@@ -192,11 +192,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing } from './swing.js?v=47';
-import { VERSION } from './swing.js?v=47';
-const PAGE_V = 47; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing } from './swing.js?v=48';
+import { VERSION } from './swing.js?v=48';
+const PAGE_V = 48; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=47';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=48';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -711,8 +711,8 @@ function frameAt(vt) { const f = clip?.all || []; let lo = 0, hi = f.length - 1;
 /* Display smoothing for the traces (drawing only; no measurement uses it). A running median removes single-frame
    spikes, then a Gaussian blur rounds the steps. Both work in real frames: a screen recording of slowed video repeats
    each frame k times, so the windows grow with k. Gaps (null) are kept as gaps. */
-function smoothTrace(pts, k) {
-  const n = pts.length, med = new Array(n), out = new Array(n), h = Math.max(1, Math.round(k)), sg = 2 * h, R = Math.ceil(2.5 * sg);
+function smoothTrace(pts, k, sgOverride) {
+  const n = pts.length, med = new Array(n), out = new Array(n), h = Math.max(1, Math.round(k)), sg = sgOverride ?? 2 * h, R = Math.ceil(2.5 * sg);
   for (let i = 0; i < n; i++) {
     if (!pts[i]) { med[i] = null; continue }
     const xs = [], ys = []; for (let j = i - h; j <= i + h; j++) if (pts[j]) { xs.push(pts[j].x); ys.push(pts[j].y) }
@@ -730,7 +730,7 @@ function smoothTrace(pts, k) {
    the top to the finish. So take each point's angle round the (raw) hands, force it to keep turning the same way in each
    phase (isotonic fit, which removes the out-and-back spikes), blur it, keep the club length fixed, and hang it off the
    smoothed hands. ar = width/height of the video, so angles are measured in square pixels. */
-function smoothClub(pts, rows, ix, hands, k, ar) {
+function smoothClub(pts, rows, ix, hands, k, ar, anchor) {
   const n = pts.length, th = new Array(n).fill(null), rr = [];
   let prev = null;
   for (let i = 0; i < n; i++) {
@@ -748,8 +748,14 @@ function smoothClub(pts, rows, ix, hands, k, ar) {
     for (const b2 of bl) for (const i of b2.ids) th[i] = sgn * b2.v;
   };
   iso(Math.max(0, ix.addr), ix.top); iso(ix.top, Math.min(n - 1, ix.fin));
-  const sm = smoothTrace(th.map((v) => v == null ? null : { x: v, y: 0 }), k);
+  const thp = th.map((v) => v == null ? null : { x: v, y: 0 });
+  const sm = smoothTrace(thp, k), fine = smoothTrace(thp, k, 0.8), tI = rows[ix.impact]?.t; // in the fast zone around impact the club moves about a fifth of the picture in three frames: keep the points, smooth lightly
+  if (tI != null) for (let i = 0; i < n; i++) if (sm[i] && fine[i] && rows[i]) { const w = Math.max(0, 1 - Math.abs(rows[i].t - tI) / 0.05); if (w > 0) sm[i] = { x: sm[i].x * (1 - w) + fine[i].x * w, y: 0 } }
   const out = sm.map((v, i) => v && hands[i] ? { x: hands[i].x + R * Math.cos(v.x) / ar, y: hands[i].y + R * Math.sin(v.x) } : null);
+  if (anchor && out[anchor.i]) { // the clubhead you tapped: the trace passes through it, and the frames around it move with it
+    const dx = anchor.x - out[anchor.i].x, dy = anchor.y - out[anchor.i].y, span = 4;
+    for (let j = -span + 1; j < span; j++) { const q = out[anchor.i + j]; if (q) { const f = 1 - Math.abs(j) / span; out[anchor.i + j] = { x: q.x + dx * f, y: q.y + dy * f } } }
+  }
   for (let i = 0; i < n;) { if (!out[i]) { i++; continue } let j = i; while (j < n && out[j]) j++; if (j - i < 6 * k) for (let m = i; m < j; m++) out[m] = null; i = j } // drop scraps
   return out;
 }
@@ -802,7 +808,8 @@ function drawFrame(lm) {
     seg(ix.addr, ix.top, '#4fb3e8'); seg(ix.top, ix.impact, '#ff7a1a'); seg(ix.impact, ix.fin, '#f2b705');
     const C = cur.club;
     if (C?.ok) { // clubhead path: blue backswing, red downswing, yellow around the fastest point
-      if (!cur.smooth.club) cur.smooth.club = smoothClub(C.pts, rows, ix, HS, cur.smooth.k, (vid.videoWidth || 16) / (vid.videoHeight || 9));
+      if (!cur.smooth.club) { const an = cur.lean && clip.view === 'front' ? (() => { let bi = -1, bd = 1e9; rows.forEach((r, j) => { const d = Math.abs(r.vt - cur.lean.vt); if (d < bd) { bd = d; bi = j } }); return bi >= 0 ? { i: bi, x: clip.hand === 'L' ? 1 - cur.lean.tap.x : cur.lean.tap.x, y: cur.lean.tap.y } : null })() : null;
+      cur.smooth.club = smoothClub(C.pts, rows, ix, HS, cur.smooth.k, (vid.videoWidth || 16) / (vid.videoHeight || 9), an) }
       const CS = cur.smooth.club, cp = (i) => { const q = CS[i]; return q && P({ x: clip.hand === 'L' ? 1 - q.x : q.x, y: q.y }) };
       const cseg = (a, b, col, wd) => { octx.strokeStyle = col; octx.lineWidth = wd * d; octx.lineJoin = octx.lineCap = 'round'; octx.beginPath(); let q = []; for (let i = Math.max(0, a); i <= Math.min(b, CS.length - 1); i++) { const p = cp(i); if (!p) { curveThrough(octx, q); q = []; continue } q.push(p) } curveThrough(octx, q); octx.stroke() };
       cseg(ix.addr, ix.top, '#2f7bff', 3.5); cseg(ix.top, ix.fin, '#ff2d2d', 3.5);
@@ -886,7 +893,7 @@ ov.addEventListener('pointerdown', (e) => {
   const lead = clip.hand === 'L' ? [12, 14, 16] : [11, 13, 15], el = lm[lead[1]], wr = lm[lead[2]], sg = clip.hand === 'L' ? -1 : 1; // the lead forearm points from elbow to wrist
   const arm = Math.atan2(sg * (wr.x - el.x) * ar, wr.y - el.y) * 180 / Math.PI;
   cur.lean = { tap, hands, vt: f.vt ?? vid.currentTime, deg, armDeg: deg == null ? null : deg - arm };
-  leanMode = false; leanUi(); renderScore(cur); rvDraw();
+  leanMode = false; if (cur.smooth) cur.smooth.club = null; leanUi(); renderScore(cur); rvDraw();
 });
 const proUi = () => { leanUi(); $('#rvSnap').classList.toggle('hide', !isPro()); if (!isPro()) markKey = null; if (cur) { renderScore(cur); rvDraw() } };
 $('#edition').addEventListener('change', proUi); proUi();
