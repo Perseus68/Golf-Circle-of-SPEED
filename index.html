@@ -192,11 +192,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing, impactFromClub, gradeHandsThigh, HANDS_THIGH_TARGETS } from './swing.js?v=51';
-import { VERSION } from './swing.js?v=51';
-const PAGE_V = 51; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing, impactFromClub, gradeHandsThigh, HANDS_THIGH_TARGETS } from './swing.js?v=52';
+import { VERSION } from './swing.js?v=52';
+const PAGE_V = 52; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=51';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=52';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -613,7 +613,7 @@ const EXPLAIN = {
   takeawayDeg: (v) => `Hands rose at ${r0(v)}° while moving back.`,
   trailElbowDeg: (v) => `Trail arm was at its most bent ${r0(v)}° before the hands reached hip height (180° is straight).`,
   shoulderLoad: (v) => `Shoulder line at the top was ${r0(v * 100)}% of its width at address (smaller means a fuller turn).`,
-  trailArmImpactDeg: (v) => `Trail elbow was at ${r0(v)}° just after impact (180° is straight).`,
+  trailArmImpactDeg: (v) => `Trail elbow was at ${r0(v)}° at impact (180° is straight).`,
   trailArmSpeed: (v) => `At its fastest the trail elbow straightened at ${r0(v)}° per second (from the top to just after impact).`,
   armsFirstMs: (v, m) => v >= 0 ? `Arms started down ${r0(v)} ms before the body unwound.` : `The ${m.hipLagMs < m.shoulderLagMs ? 'hips' : 'shoulders'} started unwinding ${r0(-v)} ms before the arms came down.`,
   crossoverMs: (v, m) => { const w = m && m.crossoverFrom === 'elbows' ? 'elbow' : 'hand'; return v >= 0 ? `Trail ${w} passed the lead ${w} ${r0(v)} ms after impact.` : `Trail ${w} passed the lead ${w} ${r0(-v)} ms before impact.`; },
@@ -640,7 +640,7 @@ function renderScore(sw) {
   const LR = leanRow(sw), HR = handsRow(sw);
   $('#mets').innerHTML = confBox + (LR ? LR.html : '') + (HR ? HR.html : '') + METRICS.map(({ key, name, unit, cue }) => {
     const gr = g[key], v = gr === 'nr' ? null : m[key];
-    const why = gr === 'nr' ? 'Not reliable in this clip: ' + (C?.reasons.join(' ') || '') : v == null ? (key === 'crossoverMs' ? 'The trail hand never passed the lead hand on camera.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
+    const why = gr === 'nr' ? 'Not reliable in this clip: ' + (C?.rowReasons?.[key] || C?.reasons.join(' ') || '') : v == null ? (key === 'crossoverMs' ? 'The trail hand never passed the lead hand on camera.' : key === 'finishHigh' && m.finishCut ? 'The clip ended before the hands finished rising: film a little longer after the swing.' : 'Could not be measured in this clip.') : EXPLAIN[key](v, m);
     const len = U && unit === ' torso lengths' && v != null, shown = len ? String(Math.round(v * U.k * 10) / 10) : fmtVal(key, v), su = len ? ' ' + U.u : unit;
     const mk = isPro() && MARK_POINT[key] && gr !== 'nr' ? ` <button type="button" class="mkbtn${markKey === key ? ' pri' : ''}" data-mark="${key}" style="padding:2px 10px;font-size:13px">${markKey === key ? 'Hide' : 'Show'}</button>` : '';
     const lowTag = gr !== 'nr' && gr !== 'na' && C?.byRow?.[key] === 2 ? ' <span class="pill low">Low confidence</span>' : '';
@@ -672,7 +672,7 @@ function renderScore(sw) {
   const pw = $('#power'), pg = (k) => (GRADE[g[k]] || '–');
   if (clip.view === 'front' && (m.trailArmSpeed != null || m.trailArmImpactDeg != null)) {
     pw.classList.remove('hide');
-    pw.innerHTML = `<h3 style="margin-bottom:4px">Power move: the trail arm</h3><span>Straightens at <b>${m.trailArmSpeed == null ? '–' : r0(m.trailArmSpeed) + '°/s'}</b> (${pg('trailArmSpeed')}) and reaches <b>${m.trailArmImpactDeg == null ? '–' : r0(m.trailArmImpactDeg) + '°'}</b> just after impact (${pg('trailArmImpactDeg')}).</span><br><span class="note">The trail arm pushing straight through the ball is the power, not lag or firing the hips. Speed target is a first estimate.</span>`;
+    pw.innerHTML = `<h3 style="margin-bottom:4px">Power move: the trail arm</h3><span>Straightens at <b>${m.trailArmSpeed == null ? '–' : r0(m.trailArmSpeed) + '°/s'}</b> (${pg('trailArmSpeed')}) and reaches <b>${m.trailArmImpactDeg == null ? '–' : r0(m.trailArmImpactDeg) + '°'}</b> at impact (${pg('trailArmImpactDeg')}).</span><br><span class="note">The trail arm pushing straight through the ball is the power, not lag or firing the hips. Speed target is a first estimate.</span>`;
   } else pw.classList.add('hide');
   $('#finding').textContent = p ? `Work on: ${pm.name.toLowerCase()}` : 'Arms-led swing on model';
   kpis(sw);
@@ -710,13 +710,10 @@ function leanRow(sw) { // Pro, face-on: shaft lean at impact as a main, graded r
 }
 function clubFacts(sw) {
   const C = sw.club; $('#lgClub')?.classList.toggle('hide', !C?.ok);
-  if (!C?.ok) return `<span>Clubhead <b>not tracked</b> <span class="note">(${C?.reason === 'behind' ? 'not from behind yet: film face-on for clubhead speed' : sw.run?.frames?.cameraMoved ? 'the camera moved' : 'needs slow motion and a steady camera'})</span></span>`;
-  const h = +settings.height, mph = h && C.maxSpeed ? C.maxSpeed * .28 * h / 100 * 2.237 : null;
-  const sp = mph ? r0(mph) + ' mph' : r0(C.maxSpeed * 10) / 10 + ' torso/s';
-  const when = C.maxMs == null ? '–' : Math.abs(C.maxMs) < 10 ? 'at impact' : C.maxMs > 0 ? `${r0(C.maxMs)} ms after impact` : `${r0(-C.maxMs)} ms before impact`;
+  if (!C?.ok) return `<span>Clubhead <b>not tracked</b> <span class="note">(${C?.reason === 'behind' ? 'not from behind yet: film face-on for the clubhead' : sw.run?.frames?.cameraMoved ? 'the camera moved' : 'needs slow motion and a steady camera'})</span></span>`;
   const path = clip.view === 'behind' ? `<span>Clubhead path <b>${C.pathDeg == null ? '–' : r0(C.pathDeg) + '° out'}</b> <span class="note">${C.pathDeg == null ? '' : C.pathDeg >= 30 && C.pathDeg <= 60 ? '(on model, about 45°)' : C.pathDeg < 30 ? '(model is about 45° out; this is flatter or across)' : '(steeper out than the model)'}</span></span>` : '';
-  const bp = C.ballPos == null ? '' : `<span>Ball position <b>${r2(C.ballPos)}</b> <span class="note">(0 = middle of stance, 1 = under lead shoulder; ${(settings.club || 'driver') === 'driver' ? `driver: middle to just inside the lead shoulder${C.ballGrade === 'work' ? ', <b>outside that</b>' : ''}` : 'not graded for irons'})</span></span>`;
-  return bp + `<span>Max clubhead speed <b>${sp}</b> <span class="note">(rough, from video)</span></span><span>Fastest point <b>${when}</b></span>${path}`;
+  const bp = C.ballPos == null ? '' : `<span>Ball position <b>${r2(C.ballPos)}</b> <span class="note">(0 = middle of stance, 1 = lead heel; ${(settings.club || 'driver') === 'driver' ? `driver: just inside the lead heel${C.ballGrade === 'work' ? ', <b>outside that</b>' : ''}` : 'not graded for irons'})</span></span>`;
+  return bp + path;
 }
 function kpis(sw) {
   const METRICS = metricsFor(clip?.view), m = sw?.metrics, good = sw ? Object.values(sw.grades).filter((x) => x === 'good').length : null;

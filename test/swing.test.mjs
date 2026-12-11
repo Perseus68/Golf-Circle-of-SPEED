@@ -408,3 +408,23 @@ test('hands over the lead leg: irons want the hands at the centre of the lead le
   assert.equal(gradeHandsThigh('wedge', -0.5), 'ok'); assert.equal(gradeHandsThigh('driver', 0), 'good');
   assert.equal(gradeHandsThigh('driver', 6), 'work'); assert.equal(gradeHandsThigh('iron', null), 'na');
 });
+
+test('hands lost in the fast zone before impact: hand rows are Not reliable with their own reason, body rows keep their grades', () => {
+  const { frames, times } = makeSwing({});
+  for (const f of frames) if (f.t > times.impact - 0.09 && f.t <= times.impact + 0.01) { const l = f.lm; l[16] = { x: l[28].x, y: l[28].y, visibility: 0.9 }; l[15] = { x: l[27].x, y: l[27].y, visibility: 0.9 } }
+  const sw = analyzeRun(frames, { hand: 'R' }).swings[0];
+  assert.equal(sw.grades.trailArmImpactDeg, 'nr');
+  assert.equal(sw.grades.crossoverMs, 'nr');
+  assert.match(sw.confidence.rowReasons.trailArmImpactDeg, /fast part of the downswing/);
+  assert.equal(sw.grades.headDrift, 'good');
+});
+
+test('a clip that ends while the hands are still rising gives no finish grade, and says so', () => {
+  const { frames, times } = makeSwing({});
+  const cut = frames.filter((f) => f.t <= times.impact + 0.12);
+  const sw = analyzeRun(cut, { hand: 'R' }).swings[0];
+  assert.ok(sw, 'swing found in the shortened clip');
+  assert.equal(sw.metrics.finishCut, true);
+  assert.equal(sw.metrics.finishHigh, null);
+  assert.equal(sw.grades.finishHigh, 'na');
+});
