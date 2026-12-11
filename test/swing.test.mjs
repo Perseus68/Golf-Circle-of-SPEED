@@ -22,7 +22,8 @@ test('model swing grades well', () => {
   assert.equal(g.trailElbowDeg, 'good');
   assert.equal(g.armsFirstMs, 'good');
   assert.equal(g.crossoverMs, 'good');
-  assert.ok(Math.abs(m.crossoverMs - 30) < 20, `crossover ${m.crossoverMs}`);
+  assert.ok(Math.abs(m.crossoverMs - 30) < 25, // impact now sits one frame after the lowest hands (about 6 ms), so this moved about 8 ms at 120 fps
+     `crossover ${m.crossoverMs}`);
   assert.equal(g.headDrift, 'good');
   assert.equal(g.hipSway, 'good');
 });

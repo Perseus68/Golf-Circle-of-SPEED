@@ -41,9 +41,7 @@ label{display:block;font-size:14px;color:var(--sub)}label>input,label>select{mar
 .stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9}
 .stage.tall{aspect-ratio:9/12}
 .stage video,.stage canvas{transform-origin:0 0}
-#stageCtl{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);display:flex;gap:6px;z-index:5}
-#stageCtl button{background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:999px;min-width:44px;height:36px;font-size:16px;padding:0 12px}
-#stageCtl.hide{display:none}
+.stage.big{aspect-ratio:auto;height:calc(100vh - 150px);min-height:420px;width:96vw;max-width:none;margin-left:calc(50% - 48vw)}
 .stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .drop{border:2px dashed var(--greend);border-radius:14px;padding:24px;text-align:center;display:grid;gap:10px;place-items:center;min-height:200px}
 .prog{height:10px;background:var(--line);border-radius:9px;overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
@@ -110,13 +108,13 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
         <span class="note hide" id="tabNote">To analyse a swing playing in another browser tab (YouTube and similar), open this app from its own web address in Chrome or Edge on a computer. Inside Claude, browsers do not allow screen sharing.</span>
       </div>
       <button id="cancelBtn" class="hide" type="button" style="justify-self:start">✕ Cancel analysis</button>
-      <div class="stage hide" id="stage"><video id="vid" playsinline muted></video><canvas id="ov"></canvas><div id="stageCtl" class="hide"><button type="button" data-c="rvBack" aria-label="Back one frame">◀</button><button type="button" data-c="rvPlay">Play</button><button type="button" data-c="rvFwd" aria-label="Forward one frame">▶</button><button type="button" data-z="-1" aria-label="Zoom out">−</button><button type="button" data-z="1" aria-label="Zoom in">+</button></div></div>
+      <div class="stage hide" id="stage"><video id="vid" playsinline muted></video><canvas id="ov"></canvas></div>
       <div class="card hide" id="cropBar" style="display:grid;gap:8px;justify-items:center;text-align:center"><b>Crop: press and drag on the video above to draw a box around the golfer.</b><span class="note">Leave room for the club at the top of the backswing and at the finish. Drag again to redraw.</span><div class="bar" style="justify-content:center"><button id="cropUse" class="pri" type="button" disabled>Use this box</button><button id="cropAll" type="button">Whole frame (no crop)</button></div></div>
       <div class="prog hide" id="prog"><i></i></div>
       <button id="tabStop" class="pri hide" type="button">Stop and analyse</button>
       <div id="swingPick" class="bar hide"></div>
       <div id="review" class="sec hide" style="gap:8px">
-        <div class="bar"><button id="rvBack" type="button" aria-label="Back one frame">◀ Frame</button><button id="rvPlay" class="pri" type="button">Play</button><button id="rvFwd" type="button" aria-label="Forward one frame">Frame ▶</button><label class="chk">Speed<select id="rvSpeed"><option value=".125">⅛×</option><option value=".25" selected>¼×</option><option value=".5">½×</option><option value="1">1×</option></select></label><button id="rvSnap" type="button" class="hide">Snapshot</button><button id="rvLean" type="button" class="hide">Mark clubhead</button><span class="note" id="rvTime"></span></div>
+        <div class="bar"><button id="rvBack" type="button" aria-label="Back one frame">◀ Frame</button><button id="rvPlay" class="pri" type="button">Play</button><button id="rvFwd" type="button" aria-label="Forward one frame">Frame ▶</button><label class="chk">Speed<select id="rvSpeed"><option value=".125">⅛×</option><option value=".25" selected>¼×</option><option value=".5">½×</option><option value="1">1×</option></select></label><button id="rvSnap" type="button" class="hide">Snapshot</button><button id="rvLean" type="button" class="hide">Mark clubhead</button><button id="rvBig" type="button">Bigger video</button><button id="rvZoomOut" type="button" aria-label="Zoom out">Zoom −</button><button id="rvZoomIn" type="button" aria-label="Zoom in">Zoom +</button><span class="note" id="rvTime"></span></div>
         <div class="bar" id="phases"></div>
         <div class="legend"><span><i style="background:var(--back)"></i>Backswing</span><span><i style="background:var(--down)"></i>Downswing</span><span><i style="background:var(--gold)"></i>Follow-through</span><span id="lgClub"><i style="background:#2f7bff"></i><i style="background:#ff2d2d"></i><i style="background:#ffe14d"></i>Clubhead: back, down, max speed</span><span id="lgCross"><i style="background:#fff;outline:1px solid var(--line)"></i>Trail hand passes lead hand</span></div>
         <button id="newClip" type="button" style="justify-self:start">Analyse another video</button>
@@ -194,11 +192,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS } from './swing.js?v=45';
-import { VERSION } from './swing.js?v=45';
-const PAGE_V = 45; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS } from './swing.js?v=46';
+import { VERSION } from './swing.js?v=46';
+const PAGE_V = 46; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=45';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=46';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -296,6 +294,7 @@ const seekShow = async (t) => { // land on the frame at t, check which frame the
     if (!vid.requestVideoFrameCallback) return;
     for (let w = 0; w < 12 && shownVt == null; w++) await new Promise((r) => setTimeout(r, 25));
     if (shownVt == null || Math.abs(shownVt - t) <= gap * 0.6) return;
+    if (tries === 1) { try { await vid.play(); vid.pause() } catch (e) { } } // some phones only paint the new frame after a play and pause
     aim += t - shownVt + gap * 0.1; // the picture is a different frame than the overlay: aim again by the difference
   }
 };
@@ -750,11 +749,6 @@ function smoothClub(pts, rows, ix, hands, k, ar) {
   iso(Math.max(0, ix.addr), ix.top); iso(ix.top, Math.min(n - 1, ix.fin));
   const sm = smoothTrace(th.map((v) => v == null ? null : { x: v, y: 0 }), k);
   const out = sm.map((v, i) => v && hands[i] ? { x: hands[i].x + R * Math.cos(v.x) / ar, y: hands[i].y + R * Math.sin(v.x) } : null);
-  { // through impact the clubhead is at ground level, near its height at setup (only the angle of attack lets it dip below): never draw it higher than at setup
-    const a0 = out.slice(Math.max(0, ix.addr), Math.max(0, ix.addr) + 4).filter(Boolean); const tI = rows[ix.impact]?.t;
-    if (a0.length && tI != null) { const yA = a0.reduce((u, q) => u + q.y, 0) / a0.length;
-      for (let i = 0; i < n; i++) if (out[i] && rows[i] && Math.abs(rows[i].t - tI) <= 0.04 && out[i].y < yA) out[i] = { ...out[i], y: yA } }
-  }
   for (let i = 0; i < n;) { if (!out[i]) { i++; continue } let j = i; while (j < n && out[j]) j++; if (j - i < 6 * k) for (let m = i; m < j; m++) out[m] = null; i = j } // drop scraps
   return out;
 }
@@ -837,15 +831,12 @@ function zoomBy(dir) { // keep the golfer's middle where it is on screen while z
   const z0 = Z.z, z1 = Math.max(1, Math.min(4, dir > 0 ? z0 * 1.5 : z0 / 1.5)); if (z1 < 1.05) { Z.z = 1; Z.x = Z.y = 0 } else { Z.x = ov.clientWidth / 2 - fx * z1 - 0; Z.y = ov.clientHeight / 2 - fy * z1; Z.z = z1 }
   applyZoom(); rvDraw();
 }
-const ctlUi = () => $('#stageCtl').classList.toggle('hide', $('#review').classList.contains('hide'));
-$('#stageCtl').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.c) $('#' + b.dataset.c).click(); else zoomBy(+b.dataset.z) });
-$('#stageCtl').addEventListener('pointerdown', (e) => e.stopPropagation());
 { let pan = null; // drag to move the zoomed picture
   ov.addEventListener('pointerdown', (e) => { if (Z.z > 1 && !leanMode && $('#cropBar').classList.contains('hide')) { pan = { x: e.clientX - Z.x, y: e.clientY - Z.y }; ov.setPointerCapture(e.pointerId) } });
   ov.addEventListener('pointermove', (e) => { if (pan) { Z.x = e.clientX - pan.x; Z.y = e.clientY - pan.y; applyZoom() } });
   ov.addEventListener('pointerup', () => { pan = null }); }
-new MutationObserver(() => ctlUi()).observe($('#review'), { attributes: true, attributeFilter: ['class'] });
-function rvDraw() { ctlUi(); const f = frameAt(shownVt != null && Math.abs(shownVt - vid.currentTime) < 0.25 ? shownVt + 1e-4 : vid.currentTime); drawFrame(f?.lm); $('#rvTime').textContent = `${(vid.currentTime / (clip?.slow || 1)).toFixed(2)} s` }
+$('#rvZoomIn').addEventListener('click', () => zoomBy(1)); $('#rvZoomOut').addEventListener('click', () => zoomBy(-1));
+function rvDraw() { const f = frameAt(shownVt != null && Math.abs(shownVt - vid.currentTime) < 0.25 ? shownVt + 1e-4 : vid.currentTime); drawFrame(f?.lm); $('#rvTime').textContent = `${(vid.currentTime / (clip?.slow || 1)).toFixed(2)} s` }
 function rvLoop() { rvDraw(); if (!vid.paused) drawState.raf = requestAnimationFrame(rvLoop) }
 async function goTo(vt) { if (!vid.getAttribute('src')) { drawFrame(frameAt(vt)?.lm); return } vid.pause(); await seekShow(vt); rvDraw() }
 $('#phases').addEventListener('click', (e) => { const b = e.target.closest('[data-vt]'); if (b) goTo(+b.dataset.vt) });
@@ -867,6 +858,8 @@ $('#rvSnap').addEventListener('click', () => { // Pro: the current frame with th
   x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); try { x.drawImage(vid, ox, oy, w, hh) } catch (e) { } x.drawImage(ov, 0, 0);
   const a = document.createElement('a'); a.download = `swing-${markKey || 'overlay'}-${Date.now()}.png`; a.href = c.toDataURL('image/png'); a.click();
 });
+function setBig(on) { $('#stage').classList.toggle('big', on); $('#rvBig').textContent = on ? 'Normal size' : 'Bigger video'; sizeOverlay(); if (clip) rvDraw(); if (on) $('#stage').scrollIntoView({ block: 'start', behavior: 'smooth' }) }
+$('#rvBig').addEventListener('click', () => setBig(!$('#stage').classList.contains('big')));
 let leanMode = false;
 const leanOk = () => isPro() && clip?.view === 'front' && cur;
 function leanUi() { const b = $('#rvLean'); b.classList.toggle('hide', !leanOk()); b.textContent = leanMode ? 'Tap the clubhead on the video…' : cur?.lean ? 'Re-mark clubhead' : 'Mark clubhead'; b.setAttribute('aria-pressed', leanMode); ov.style.cursor = leanMode ? 'crosshair' : ''; ov.style.touchAction = leanMode ? 'none' : '' }
@@ -885,7 +878,7 @@ const proUi = () => { leanUi(); $('#rvSnap').classList.toggle('hide', !isPro());
 $('#edition').addEventListener('change', proUi); proUi();
 $('#rvBack').addEventListener('click', () => stepFrame(-1)); $('#rvFwd').addEventListener('click', () => stepFrame(1));
 new ResizeObserver(() => { sizeOverlay(); if (clip) rvDraw() }).observe(ov);
-$('#newClip').addEventListener('click', () => { Z.z = 1; Z.x = Z.y = 0; applyZoom(); vid.pause(); if (vid.src) URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); vid.load(); clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height); ['#setupNotes', '#viewAsk', '#prio', '#slice', '#scoreCard', '#swingAI'].forEach((x) => $(x).classList.add('hide')); $('#saveSwing').disabled = $('#askSwing').disabled = true; $('#stage').classList.add('hide'); $('#review').classList.add('hide'); $('#swingPick').classList.add('hide'); $('#drop').classList.remove('hide'); status('') });
+$('#newClip').addEventListener('click', () => { setBig(false); Z.z = 1; Z.x = Z.y = 0; applyZoom(); vid.pause(); if (vid.src) URL.revokeObjectURL(vid.src); vid.removeAttribute('src'); vid.load(); clip = cur = null; octx.clearRect(0, 0, ov.width, ov.height); ['#setupNotes', '#viewAsk', '#prio', '#slice', '#scoreCard', '#swingAI'].forEach((x) => $(x).classList.add('hide')); $('#saveSwing').disabled = $('#askSwing').disabled = true; $('#stage').classList.add('hide'); $('#review').classList.add('hide'); $('#swingPick').classList.add('hide'); $('#drop').classList.remove('hide'); status('') });
 const onPick = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) analyze(f).catch((err) => { console.error(err); status(err.message); $('#prog').classList.add('hide') }) };
 $('#file').addEventListener('change', onPick); $('#rec').addEventListener('change', onPick);
 $('#drop').addEventListener('dragover', (e) => e.preventDefault());
