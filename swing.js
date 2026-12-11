@@ -1,4 +1,4 @@
-export const VERSION = 45; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
+export const VERSION = 46; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
 // Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
 // Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
 //
@@ -204,6 +204,7 @@ function argBy(s, a, b, fn, better) { // index in [a,b] where fn(i) is lowest ('
 }
 
 /** Find swings and their phases in one continuous series. */
+const IMPACT_LAG_S = 0.006;
 export function findSwings(s, profile = PROFILE) {
   const peaks = [];
   for (let i = 1; i < s.n - 1; i++) {
@@ -221,9 +222,11 @@ export function findSwings(s, profile = PROFILE) {
     const top = argBy(s, idxAt(s, s.t[p] - 1.6), p, (k) => -s.hy[k], 'max'); // highest hands before the peak
     if (top < 0 || s.hy[top] > s.hipY[top] - 0.3 * s.S) continue; // hands never got above the hips: not a full swing
     if (s.t[top] - s.t[0] < 0.4) continue; // the clip starts at or near the top: no backswing to read
-    const impact = argBy(s, top + 1, idxAt(s, s.t[top] + 0.8), (k) => s.hy[k], 'max'); // lowest hands after the top
+    let impact = argBy(s, top + 1, idxAt(s, s.t[top] + 0.8), (k) => s.hy[k], 'max'); // lowest hands after the top
     if (impact <= top) continue;
     if (s.hy[impact] < s.hipY[impact] - 0.1 * s.S) continue; // hands never came back down to the hips: a backswing speed peak, not a swing
+    // The club reaches the ball a little after the hands are lowest (the club trails the hands): on the user's 1/8 clip about 6 ms real time, 1.5 frames.
+    impact = Math.min(s.n - 1, impact + Math.round(IMPACT_LAG_S * s.fps)); // whole frames: 0 under 83 fps real, 1 from there, 2 from 250 fps
     // Address: from the fastest point of the backswing, walk back until the hands were still.
     // (The hands are also briefly still at the top, so the walk cannot start there.)
     // Address must be a real pause with the hands low (below the hips) for about 0.2 s: a slow early takeaway
