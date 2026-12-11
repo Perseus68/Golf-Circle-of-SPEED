@@ -188,12 +188,6 @@ test('crossover is read from the hands even when the forearms rotate without cro
   assert.ok(m.crossoverMs != null && Math.abs(m.crossoverMs - 30) < 40, String(m.crossoverMs));
 });
 
-test('hand circle: width and roundness are measured and never picked as the coaching priority', () => {
-  const sw = one({}).r.swings[0];
-  assert.ok(sw.metrics.circleWidth > 0.5, String(sw.metrics.circleWidth));
-  assert.ok(sw.metrics.circleRound >= 0 && sw.metrics.circleRound < 1, String(sw.metrics.circleRound));
-  assert.ok(!['circleWidth', 'circleRound'].includes(sw.priority));
-});
 
 test('power move: trail arm straightening speed is measured, and higher when the arm fires than when it stays bent', () => {
   const a = one({}).r.swings[0].metrics, b = one({ bentImpact: true }).r.swings[0].metrics;

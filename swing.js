@@ -1,4 +1,4 @@
-export const VERSION = 48; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
+export const VERSION = 49; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
 // Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
 // Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
 //
@@ -21,8 +21,6 @@ export const PROFILE = {
   trailElbowDeg: { good: 155, ok: 140, better: 'high' }, // straightest the trail arm stays until hip height
   armsFirstMs:   { good: 0,   ok: -40, better: 'high' }, // arms start down before the body unwinds (ms)
   crossoverMs:   { good: [-20, 150], ok: [-60, 250], better: 'range' }, // trail hand passes lead hand (knuckles; elbows as backup), vs impact (ms). Estimate: tune on real swings
-  circleWidth:   { good: 2.0, ok: 1.5, better: 'high' }, // face-on width of the hand circle, top to finish, torso lengths. Estimate: tune on real swings
-  circleRound:   { good: 0.12, ok: 0.2, better: 'low' }, // how far the hand path strays from a true circle, top to just after impact (share of its radius). Estimate
   finishHigh:    { good: 0.2, ok: 0,   better: 'high' }, // hands at the finish, torso lengths above the lead shoulder
   headDriftFront: { good: 0.40, ok: 0.55, better: 'low' }, // face-on: the head moves sideways in a good backswing (Rory 0.37), so this is wider than from behind
   headDrift:     { good: 0.20, ok: 0.30, better: 'low' }, // torso lengths: biggest sideways or upward head move, address to impact; a drop is allowed (user: spine tilt toward the ball)
@@ -68,10 +66,6 @@ export const METRICS_FRONT = [
     cue: 'The head does not come up before impact; it may drop a little as the spine tilts toward the ball.' },
   { key: 'headDrift',     name: 'Head does not move too much', unit: ' torso lengths',
     cue: 'Some head movement is fine; a big move sideways or up is not. A drop toward the ball is allowed.' },
-  { key: 'circleWidth', name: 'Wide hand circle', unit: ' torso lengths', coach: false,
-    cue: 'Face-on, how wide the hands travel from the top to the finish (an estimate, scored only).' },
-  { key: 'circleRound', name: 'Round hand circle', unit: '', coach: false,
-    cue: 'Face-on, how close the hand path from the top through impact is to a true circle (an estimate, scored only).' },
   { key: 'hipSway',       name: 'Hips stay centred', unit: ' torso lengths',
     cue: 'Hips turn in place rather than sliding toward or away from the target.' },
   { key: 'trailHipTop', name: 'Trail hip turns toward the target by the top', unit: ' torso lengths', coach: false,
@@ -179,21 +173,6 @@ export function series(frames, hand = 'R', ar = 1) {
 }
 
 const idxAt = (s, t) => { let i = 0; while (i < s.n - 1 && s.t[i] < t) i++; return i; };
-function fitCircle(s, a, b) { // Kasa least-squares circle through the hand points a..b
-  const n = b - a + 1; if (n < 6) return null;
-  let mx = 0, my = 0; for (let i = a; i <= b; i++) { mx += s.hx[i]; my += s.hy[i]; } mx /= n; my /= n;
-  let Suu = 0, Svv = 0, Suv = 0, Suuu = 0, Svvv = 0, Suvv = 0, Svuu = 0;
-  for (let i = a; i <= b; i++) {
-    const u = s.hx[i] - mx, v = s.hy[i] - my;
-    Suu += u * u; Svv += v * v; Suv += u * v; Suuu += u * u * u; Svvv += v * v * v; Suvv += u * v * v; Svuu += v * u * u;
-  }
-  const det = Suu * Svv - Suv * Suv; if (Math.abs(det) < 1e-12) return null;
-  const c1 = (Suuu + Suvv) / 2, c2 = (Svvv + Svuu) / 2;
-  const uc = (c1 * Svv - c2 * Suv) / det, vc = (c2 * Suu - c1 * Suv) / det;
-  const r = Math.sqrt(uc * uc + vc * vc + (Suu + Svv) / n);
-  let e = 0; for (let i = a; i <= b; i++) { const d = Math.hypot(s.hx[i] - mx - uc, s.hy[i] - my - vc) - r; e += d * d; }
-  return { r, rms: Math.sqrt(e / n) };
-}
 function argBy(s, a, b, fn, better) { // index in [a,b] where fn(i) is lowest ('min') or highest ('max')
   let best = -1, bv = better === 'min' ? Infinity : -Infinity;
   for (let i = Math.max(0, a); i <= Math.min(s.n - 1, b); i++) {
@@ -346,13 +325,6 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   for (let i = impact; i < s.n && T(i) - T(impact) <= 1.2; i++) best = Math.max(best, (s.lSy[i] - s.hy[i]) / s.S);
   m.finishHigh = Number.isFinite(best) ? best : null;
 
-  // Hand circle (face-on): width from top to finish, and roundness from top to just after impact (least-squares circle fit).
-  let xmin = Infinity, xmax = -Infinity;
-  for (let i = top; i <= fin; i++) { xmin = Math.min(xmin, s.hx[i]); xmax = Math.max(xmax, s.hx[i]); }
-  m.circleWidth = Number.isFinite(xmax - xmin) ? (xmax - xmin) / s.S : null;
-  const fit = fitCircle(s, top, Math.min(fin, idxAt(s, T(impact) + 0.3)));
-  m.circleRound = fit ? fit.rms / fit.r : null;
-  m.circleRadius = fit ? fit.r / s.S : null;
 
   // 6-7. Stability from address to impact.
   let head = 0, hip = 0;
