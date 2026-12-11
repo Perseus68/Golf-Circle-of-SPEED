@@ -194,11 +194,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS } from './swing.js?v=44';
-import { VERSION } from './swing.js?v=44';
-const PAGE_V = 44; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS } from './swing.js?v=45';
+import { VERSION } from './swing.js?v=45';
+const PAGE_V = 45; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=44';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=45';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -853,7 +853,14 @@ $('#swingPick').addEventListener('click', (e) => { const b = e.target.closest('[
 $('#rvPlay').addEventListener('click', () => { if (vid.paused) { vid.playbackRate = +$('#rvSpeed').value; vid.play(); rvLoop() } else vid.pause() });
 vid.addEventListener('play', () => { $('#rvPlay').textContent = 'Pause' }); vid.addEventListener('pause', () => { $('#rvPlay').textContent = 'Play'; if (clip) rvDraw() });
 $('#rvSpeed').addEventListener('change', (e) => { vid.playbackRate = +e.target.value });
-const stepFrame = (dir) => goTo(Math.max(0, Math.min(vid.duration, vid.currentTime + dir / (clip?.fileFps || 30))));
+const stepFrame = (dir) => { // move to the previous or next real video frame, from the list of frames seen in the analysis
+  const f = clip?.all || [], cur0 = shownVt != null && Math.abs(shownVt - vid.currentTime) < 0.25 ? shownVt : vid.currentTime;
+  if (!f.length) return goTo(Math.max(0, Math.min(vid.duration, vid.currentTime + dir / (clip?.fileFps || 30))));
+  let i = 0; { let lo = 0, hi = f.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (f[m].vt <= cur0 + 1e-3) lo = m; else hi = m - 1 } i = lo }
+  const v0 = f[i].vt; let j = i + dir; while (j >= 0 && j < f.length && Math.abs(f[j].vt - v0) < 1e-4) j += dir;
+  if (j < 0 || j >= f.length) return;
+  return goTo(f[j].vt);
+};
 $('#mets').addEventListener('click', (e) => { const b = e.target.closest('[data-mark]'); if (!b) return; markKey = markKey === b.dataset.mark ? null : b.dataset.mark; renderScore(cur); rvDraw() });
 $('#rvSnap').addEventListener('click', () => { // Pro: the current frame with the overlay, as a picture
   const c = document.createElement('canvas'); c.width = ov.width; c.height = ov.height; const x = c.getContext('2d'), { w, hh, ox, oy } = box();
