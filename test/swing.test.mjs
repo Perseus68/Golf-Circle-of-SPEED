@@ -387,3 +387,13 @@ test('hands versus the lead thigh is measured face-on at impact', () => {
   const v = r.swings[0].metrics.handsOverThigh;
   assert.ok(v === null || Number.isFinite(v));
 });
+
+test('impact can be set on another frame and the swing is measured again', async () => {
+  const { remeasureSwing } = await import('../swing.js');
+  const { r } = one({});
+  const sw = r.swings[0], rows = r.run?.rows;
+  const again = remeasureSwing(r.s, r.s ? Array(r.s.n).fill({}) : [], sw.base, sw.idx.impact + 2, {});
+  assert.equal(again.idx.impact, sw.idx.impact + 2);
+  assert.equal(remeasureSwing(r.s, [], sw.base, sw.idx.top, {}), null);
+  assert.equal(remeasureSwing(r.s, [], sw.base, sw.idx.fin + 1, {}), null);
+});

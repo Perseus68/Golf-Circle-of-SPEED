@@ -1,4 +1,4 @@
-export const VERSION = 46; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
+export const VERSION = 47; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
 // Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
 // Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
 //
@@ -538,17 +538,24 @@ export function analyzeRun(frames, { hand = 'R', profile = PROFILE, view = 'fron
   const s = series(frames, hand, ar > 0 ? ar : 1);
   if (!s) return { s: null, swings: [] };
   const rows = frames.filter((f) => f.lm);
-  return { s, swings: findSwings(s, profile).map((sw) => {
-    const r = measure(s, sw, profile, view);
-    let n = 0; for (let i = sw.addr; i <= sw.fin; i++) if (rows[i]?.handFixed) n++;
-    r.handFixes = n;
-    const tot = sw.fin - sw.addr + 1;
-    if (n > 0 && n <= 0.15 * tot) r.warnings.push(`Correction: the tracker lost both hands in ${n} of ${tot} frames of this swing (for example to the feet). The app filled those frames in from the frames around them.`);
-    if (n > 0.15 * tot) r.warnings.push(`The tracker lost both hands in ${n} frames of this swing (for example on the feet), and the app filled those in. Numbers may be less accurate; a plainer background and brighter light help.`);
-    r.confidence = confidence(s, sw, r, n / tot, view, fill);
-    applyConfidence(r, view);
-    return r;
-  }) };
+  return { s, swings: findSwings(s, profile).map((sw) => buildSwing(s, rows, sw, profile, view, fill)) };
+}
+function buildSwing(s, rows, sw, profile, view, fill) {
+  const r = measure(s, sw, profile, view);
+  let n = 0; for (let i = sw.addr; i <= sw.fin; i++) if (rows[i]?.handFixed) n++;
+  r.handFixes = n;
+  const tot = sw.fin - sw.addr + 1;
+  if (n > 0 && n <= 0.15 * tot) r.warnings.push(`Correction: the tracker lost both hands in ${n} of ${tot} frames of this swing (for example to the feet). The app filled those frames in from the frames around them.`);
+  if (n > 0.15 * tot) r.warnings.push(`The tracker lost both hands in ${n} frames of this swing (for example on the feet), and the app filled those in. Numbers may be less accurate; a plainer background and brighter light help.`);
+  r.confidence = confidence(s, sw, r, n / tot, view, fill);
+  applyConfidence(r, view);
+  r.base = { addr: sw.addr, top: sw.top, impact: sw.impact, fin: sw.fin, peak: sw.peak, addressFound: sw.addressFound, addressEstimated: sw.addressEstimated };
+  return r;
+}
+/** Measure a swing again with impact on a frame the person chose (an index into the tracked rows). Returns null if it is not between the top and the finish. */
+export function remeasureSwing(s, rows, base, impactIdx, { profile = PROFILE, view = 'front', fill = 1 } = {}) {
+  if (!(impactIdx > base.top && impactIdx < base.fin)) return null;
+  return buildSwing(s, rows, { ...base, impact: impactIdx }, profile, view, fill);
 }
 
 /* ---------- confidence: how much to trust what was measured ----------
