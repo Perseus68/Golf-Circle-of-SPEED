@@ -401,3 +401,10 @@ test('impact from the clubhead: first frame it reaches the ball side-to-side, ne
   assert.ok(k != null && k >= 30 && k <= 32, String(k)); // x passes 0.5 just after frame 30
   assert.equal(impactFromClub(pts.map(() => null), rows, sw), null); // no clubhead points: keep the hands-based frame
 });
+
+test('hands over the lead leg: irons want the hands at the centre of the lead leg or ahead, driver in line', async () => {
+  const { gradeHandsThigh } = await import('../swing.js');
+  assert.equal(gradeHandsThigh('iron', 1.5), 'good'); assert.equal(gradeHandsThigh('iron', -5), 'work');
+  assert.equal(gradeHandsThigh('wedge', -0.5), 'ok'); assert.equal(gradeHandsThigh('driver', 0), 'good');
+  assert.equal(gradeHandsThigh('driver', 6), 'work'); assert.equal(gradeHandsThigh('iron', null), 'na');
+});

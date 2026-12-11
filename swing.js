@@ -689,3 +689,13 @@ export function impactFromClub(pts, rows, sw, window = 0.05) {
   }
   return null;
 }
+
+/* Hands versus the centre of the lead leg at impact, face-on, inches (+ = hands ahead of the hip-to-knee line, toward the target).
+ * User: hands about in line with the lead thigh at impact (lower with irons, higher with the driver); hands over the inner thigh
+ * left the shaft too upright. Bands are first guesses. */
+export const HANDS_THIGH_TARGETS = { driver: { good: [-2, 2], ok: [-4, 4] }, other: { good: [0, 3], ok: [-1, 5] } };
+export function gradeHandsThigh(club, inches) {
+  if (inches == null || !Number.isFinite(inches)) return 'na';
+  const t = club === 'driver' ? HANDS_THIGH_TARGETS.driver : HANDS_THIGH_TARGETS.other;
+  return inches >= t.good[0] && inches <= t.good[1] ? 'good' : inches >= t.ok[0] && inches <= t.ok[1] ? 'ok' : 'work';
+}
