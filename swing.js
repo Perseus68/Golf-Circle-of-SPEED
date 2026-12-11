@@ -1,4 +1,4 @@
-export const VERSION = 50; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
+export const VERSION = 51; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
 // Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
 // Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
 //
@@ -36,7 +36,7 @@ export const PROFILE = {
   hipOpen:       { good: 0.25, ok: 0.40, better: 'low' }, // hips opened at impact vs address
   ballPos:       { good: [-0.15, 1.0], ok: [-0.3, 1.25], better: 'range' }, // clubhead at address: 0 = middle of the stance, 1 = under the lead shoulder (driver: middle to just inside the lead shoulder)
   earlyExt:      { good: 0.13, ok: 0.13, better: 'low' }, // hips moved toward the ball, address to impact. No 'close' band: any shooting out is a fault (user). User's clips: good form 0.07 and 0.12, hips shooting out 0.16
-  trailHipBack:  { good: 0.065, ok: 0.05, better: 'high' }, // behind: the farthest the trail hip gets away from the ball, address to top (about 1.3 in on model; from Rory McIlroy's two clips, 0.07 and 0.12 torso, and the user's weak swing at 0.045)
+  trailHipBack:  { good: 0.135, ok: 0.08, better: 'high' }, // behind: the farthest the trail hip gets away from the ball, address to top. Set by the user: good about 2.5 in, ok about 1.5 in for a 6 ft golfer (about 18.5 in per torso length). Rory McIlroy's clips measured 0.07 and 0.12 torso; the user's good day about 0.09
   trailHipBall:  { good: 0.05, ok: 0.05, better: 'low' }, // behind: trail hip moved toward the ball, address to impact. First guess
   trailHipTop:   { good: 0.03, ok: -0.05, better: 'high' }, // face-on: trail hip moved toward the target, address to top (an early sway away is allowed). First guess
   // Detection settings
