@@ -1,4 +1,4 @@
-export const VERSION = 39; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
+export const VERSION = 40; // the merged PR number; shown on the website. Keep equal to PAGE_V and ?v= in index.html
 // Circle of Speed: swing analysis from MediaPipe pose landmarks (face-on view).
 // Pure functions, no browser APIs, so the same code runs in the page and in Node tests.
 //
@@ -24,6 +24,7 @@ export const PROFILE = {
   circleWidth:   { good: 2.0, ok: 1.5, better: 'high' }, // face-on width of the hand circle, top to finish, torso lengths. Estimate: tune on real swings
   circleRound:   { good: 0.12, ok: 0.2, better: 'low' }, // how far the hand path strays from a true circle, top to just after impact (share of its radius). Estimate
   finishHigh:    { good: 0.2, ok: 0,   better: 'high' }, // hands at the finish, torso lengths above the lead shoulder
+  headDriftFront: { good: 0.40, ok: 0.55, better: 'low' }, // face-on: the head moves sideways in a good backswing (Rory 0.37), so this is wider than from behind
   headDrift:     { good: 0.20, ok: 0.30, better: 'low' }, // torso lengths: biggest sideways or upward head move, address to impact; a drop is allowed (user: spine tilt toward the ball)
   headRise:      { good: 0.05, ok: 0.10, better: 'low' }, // torso lengths the head is higher at impact than at address
   hipSway:       { good: 0.20, ok: 0.35, better: 'low' }, // torso lengths
@@ -37,7 +38,7 @@ export const PROFILE = {
   hipOpen:       { good: 0.25, ok: 0.40, better: 'low' }, // hips opened at impact vs address
   ballPos:       { good: [-0.15, 1.0], ok: [-0.3, 1.25], better: 'range' }, // clubhead at address: 0 = middle of the stance, 1 = under the lead shoulder (driver: middle to just inside the lead shoulder)
   earlyExt:      { good: 0.13, ok: 0.13, better: 'low' }, // hips moved toward the ball, address to impact. No 'close' band: any shooting out is a fault (user). User's clips: good form 0.07 and 0.12, hips shooting out 0.16
-  trailHipBack:  { good: 0.15, ok: 0.05, better: 'high' }, // behind: trail hip moved away from the ball, address to top (about 3 in on model; a ~45° hip turn carries it back that far)
+  trailHipBack:  { good: 0.065, ok: 0.05, better: 'high' }, // behind: the farthest the trail hip gets away from the ball, address to top (about 1.3 in on model; from Rory McIlroy's two clips, 0.07 and 0.12 torso, and the user's weak swing at 0.045)
   trailHipBall:  { good: 0.05, ok: 0.05, better: 'low' }, // behind: trail hip moved toward the ball, address to impact. First guess
   trailHipTop:   { good: 0.03, ok: -0.05, better: 'high' }, // face-on: trail hip moved toward the target, address to top (an early sway away is allowed). First guess
   // Detection settings
@@ -259,8 +260,8 @@ function grade(key, v, profile) {
   return v >= r.good ? 'good' : v >= r.ok ? 'ok' : 'work';
 }
 
-export function targetText(key, profile = PROFILE) {
-  const r = profile[key], u = [...METRICS_FRONT, ...METRICS_BEHIND].find((m) => m.key === key)?.unit || '';
+export function targetText(key, profile = PROFILE, view = 'behind') {
+  const r = profile[key === 'headDrift' && view === 'front' ? 'headDriftFront' : key], u = [...METRICS_FRONT, ...METRICS_BEHIND].find((m) => m.key === key)?.unit || '';
   if (!r) return '';
   if (r.better === 'range') return `${r.good[0]} to ${r.good[1]}${u}`;
   return `${r.better === 'low' ? '≤' : '≥'} ${r.good}${u}`;
@@ -380,7 +381,7 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
   if (view === 'behind') measureBehind(s, sw, m);
   const list = metricsFor(view);
   const grades = {};
-  for (const { key } of list) grades[key] = grade(key, m[key], profile);
+  for (const { key } of list) grades[key] = grade(key === 'headDrift' && view === 'front' ? 'headDriftFront' : key, m[key], profile);
   const focus = pickFocus(grades, view), priority = focus[0]?.key ?? null;
   const warnings = [];
   if (!sw.addressFound) warnings.push('No still address position found before this swing; takeaway numbers are less reliable.');
@@ -396,17 +397,26 @@ export function measure(s, sw, profile = PROFILE, view = 'front') {
 /** Behind-view metrics (down-the-line). x grows toward the ball, away from the golfer. */
 function measureBehind(s, sw, m) {
   const { addr, top, impact } = sw;
-  let up = addr; while (up < top && s.hy[up] > s.hipY[up]) up++;          // hands reach hip height going up
-  let dn = top; while (dn < impact && s.hy[dn] < s.hipY[dn]) dn++;        // and coming down
+  // Level: hip height. If the hands never cross hip height (a golfer whose hands start at hip height, e.g. Rory McIlroy), use
+  // the level 35% of the way from the address hand height up to the top hand height instead. Golfers who cross hip height
+  // keep exactly the same numbers as before.
+  const climb = (lv) => { let u = addr; while (u < top && s.hy[u] > lv(u)) u++; let d = top; while (d < impact && s.hy[d] < lv(d)) d++; return [u, d]; };
+  let [up, dn] = climb((i) => s.hipY[i]);
+  if (!(up < top && dn < impact)) { const L = s.hy[addr] - 0.35 * (s.hy[addr] - s.hy[top]); [up, dn] = climb(() => L); }
   m.insideDrop = up < top && dn < impact ? (s.hx[up] - s.hx[dn]) / s.S : null;
-  const dx = s.hx[impact] - s.hx[dn], dy = s.hy[impact] - s.hy[dn];
-  m.pathOutDeg = dn < impact && Math.hypot(dx, dy) > 0.1 * s.S ? deg(Math.atan2(dx, dy)) : null;
+  // Path out to the ball: from hip height to impact. If the hands are already at impact by hip height (the segment is too short
+  // to measure, as for a golfer whose hands start at hip height), take it from the 35% level instead.
+  const pathFrom = (d) => { const dx = s.hx[impact] - s.hx[d], dy = s.hy[impact] - s.hy[d]; return d < impact && Math.hypot(dx, dy) > 0.1 * s.S ? deg(Math.atan2(dx, dy)) : null; };
+  m.pathOutDeg = pathFrom(dn);
+  if (m.pathOutDeg == null) { const L = s.hy[addr] - 0.35 * (s.hy[addr] - s.hy[top]); m.pathOutDeg = pathFrom(climb(() => L)[1]); }
   m.shoulderOpen = (s.shW[impact] - s.shW[addr]) / s.S;
   m.hipOpen = (s.hipW[impact] - s.hipW[addr]) / s.S;
   let ext = 0;
   for (let i = addr; i <= impact; i++) ext = Math.max(ext, (s.hipX[i] - s.hipX[addr]) / s.S);
   m.earlyExt = ext;
-  m.trailHipBack = (s.tHipX[addr] - s.tHipX[top]) / s.S; // + = away from the ball
+  // + = away from the ball. The farthest the trail hip gets before the top: a pro's peak comes early and eases back a little by the top.
+  let back = -Infinity; for (let i = addr; i <= top; i++) back = Math.max(back, (s.tHipX[addr] - s.tHipX[i]) / s.S);
+  m.trailHipBack = back;
   m.trailHipBall = (s.tHipX[impact] - s.tHipX[addr]) / s.S; // + = toward the ball
   m.leadHipTop = (s.lHipX[top] - s.lHipX[addr]) / s.S; // + = lead hip toward the ball by the top (shown, not graded: partly hidden from behind)
 }
@@ -576,7 +586,7 @@ export function confidence(s, sw, r, fixShare, view, fill = 1) {
   if (fpsReal < 100) for (const k of [...TIMING_ROWS, 'pathOutDeg']) rows[k] = -1; // too few real frames to place impact well
   if (view === 'behind') { // the lead hip never gets closer to the ball in the downswing; if it seems to, the hip labels are mixed up
     if ((s.lHipX[impact] - s.lHipX[top]) / s.S > 0.05) { for (const k of TRAIL_HIP_ROWS) rows[k] = -9; reasons.push('Trail hip rows: the tracker mixed up your two hips.'); }
-    else if (m.trailHipBack >= 0.15 && m.leadHipTop > 0.05) { for (const k of TRAIL_HIP_ROWS) rows[k] = -1; reasons.push('Hip rows: the two hips disagree in the backswing, so one may be mislabelled.'); }
+    else if (m.trailHipBack >= 0.2 && m.leadHipTop > 0.05) { for (const k of TRAIL_HIP_ROWS) rows[k] = -1; reasons.push('Hip rows: the two hips disagree in the backswing, so one may be mislabelled.'); }
   }
   return { level: Math.max(1, lvl), name: CONF_NAMES[Math.max(1, lvl)], reasons, rows };
 }

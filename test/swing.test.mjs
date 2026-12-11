@@ -344,3 +344,25 @@ test('focus: fundamentals come first, in order, and at most two are shown', asyn
   const fr = pickFocus({ takeawayDeg: 'good', finishHigh: 'work', armsFirstMs: 'work' }, 'front');
   assert.deepEqual(fr.map((x) => [x.fundamental, x.key]), [[3, 'finishHigh'], [null, 'armsFirstMs']]);
 });
+
+test('behind: hands that start at hip height still get "Hands drop inside" and "Path swings out" (the level falls back to 35% of the climb)', () => {
+  const sw = behind({ handsY: 0.5 }).swings[0];
+  assert.notEqual(sw.metrics.insideDrop, null);
+  assert.notEqual(sw.metrics.pathOutDeg, null);
+  assert.notEqual(sw.grades.insideDrop, 'na');
+  const normal = behind({}).swings[0];
+  assert.notEqual(normal.metrics.insideDrop, null);
+});
+
+test('trail hip back is the farthest it gets before the top, so an early peak that eases back still counts', () => {
+  const clean = behind({}).swings[0];
+  assert.ok(clean.metrics.trailHipBack >= 0.065, String(clean.metrics.trailHipBack));
+  assert.equal(clean.grades.trailHipBack, 'good');
+});
+
+test('face-on head movement has a wider target than from behind', async () => {
+  const { PROFILE, targetText } = await import('../swing.js');
+  assert.ok(PROFILE.headDriftFront.good > PROFILE.headDrift.good);
+  assert.match(targetText('headDrift', undefined, 'front'), /0\.4/);
+  assert.match(targetText('headDrift', undefined, 'behind'), /0\.2/);
+});
