@@ -192,11 +192,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing, impactFromClub, gradeHandsThigh, HANDS_THIGH_TARGETS } from './swing.js?v=50';
-import { VERSION } from './swing.js?v=50';
-const PAGE_V = 50; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing, impactFromClub, gradeHandsThigh, HANDS_THIGH_TARGETS } from './swing.js?v=51';
+import { VERSION } from './swing.js?v=51';
+const PAGE_V = 51; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=50';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=51';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -626,7 +626,7 @@ const EXPLAIN = {
   shoulderOpen: (v) => `Shoulders were ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'more' : 'less'} open at impact than at address.`,
   hipOpen: (v) => `Hips were ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'more' : 'less'} open at impact than at address.`,
   earlyExt: (v) => `Hips moved ${r2(v)} torso lengths toward the ball before impact.`,
-  trailHipBack: (v, m) => `At its farthest before the top the trail hip was ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'back, away from' : 'toward'} the ball. ${v < 0.05 ? (m.leadHipTop > 0.05 ? 'You turned around the lead hip: it moved toward the ball, so the trail hip could not clear back. ' : 'The trail hip did not clear back: usually the arms lifted instead of the hands going in and low on the J, so nothing forced the hip back. ') : ''}Reads best with the camera straight down the line.`,
+  trailHipBack: (v, m) => `At its farthest before the top the trail hip was ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'back, away from' : 'toward'} the ball. ${v < 0.074 ? (m.leadHipTop > 0.05 ? 'You turned around the lead hip: it moved toward the ball, so the trail hip could not clear back. ' : 'The trail hip did not clear back: usually the arms lifted instead of the hands going in and low on the J, so nothing forced the hip back. ') : ''}Reads best with the camera straight down the line.`,
   trailHipBall: (v) => `By impact the trail hip moved ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'toward' : 'away from'} the ball. Reads best with the camera straight down the line.`,
   trailHipTop: (v) => `At the top the trail hip sits ${r2(Math.abs(v))} torso lengths ${v >= 0 ? 'toward' : 'away from'} the target compared with address.`,
 };
