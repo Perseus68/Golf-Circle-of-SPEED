@@ -30,7 +30,7 @@ export const PRINCIPLES = [
   { text: 'The shoulders load the backswing: a full shoulder turn while the club stays under the shoulder line.', source: 'notes', adjustable: true },
   { text: 'One feel for every swing, wedge to driver: swing from the trail hip to the lead shoulder. It gives an inside-out path and a shallow angle that brushes the turf.', source: 'oneFeel' },
   { text: 'The arms start the downswing and swing inside-out, about 45° out from the target line; the path straightens out as the body turns through.', source: 'notes' },
-  { text: 'Swing out across the target line instead of steering along it. Do not pull with the body; the hands and arms deliver the club up and out.', source: 'course' },
+  { text: 'Swing out across the target line instead of steering along it. Do not pull with the body; the hands and arms deliver the club. "Up and out" is the swing thought for after impact, not the impact position.', source: 'course' },
   { text: 'Swing forward, not side to side. The path follows where the nose and belt buckle point as you turn; the belt buckle faces the target at the finish.', source: 'forward' },
   { text: 'Rotation serves the hands. Pushing through with the trail hand creates exactly the body rotation needed; do not force the hip turn. Think of a two-handed throw.', source: 'rotate' },
   { text: 'The trail arm bends in the backswing and fires, extending, through impact; the trail elbow adds power as it straightens.', source: 'notes', adjustable: true },
@@ -39,6 +39,10 @@ export const PRINCIPLES = [
   { text: 'Why people slice: the hands and arms are missing from the swing, the hips spin out and over-rotate, the body pulls the club across from outside, or a bent trail arm releases late.', source: 'podcast' },
   { text: 'Speed training: little and often. 15 to 20 maximum-effort drives a session, 15 minutes a day beats one long weekly session; check real speed with a radar, because feel and real speed differ.', source: 'aids' },
   { text: 'The power move is the trail arm straightening through impact. Not lag, not firing the hips.', source: 'notes' },
+  { text: 'At impact the hands are forward: ahead of the clubhead, about in line with the centre of the lead leg face-on. Shaft lean at impact is about 0° for the driver or a wood off a tee, about 4° for a hybrid, about 10° for a mid-iron, and up toward 14° for wedges; the ball is hit first, then the turf, which is the dynamic loft at impact. Hands over the inner thigh instead leaves the shaft too upright.', source: 'notes', adjustable: true },
+  { text: 'The body turning naturally looks only slightly inside-out, or hips in-to-out, on the way down from behind, and up and in after impact.', source: 'notes', adjustable: true },
+  { text: 'Setup: a slight hip bump toward the target at address, to about 65% of the weight on the lead foot, helps get the chest over the ball at impact.', source: 'notes', adjustable: true },
+  { text: 'A small hand press as a trigger just before the takeaway sets the wrist angle and holds it for more compression.', source: 'notes', adjustable: true },
   { text: 'Do not coach ground forces, a rigidly straight lead arm, or firing the hips. Those are not part of this model.', source: 'notes' },
 ];
 
