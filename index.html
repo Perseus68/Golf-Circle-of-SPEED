@@ -192,11 +192,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <script type="module">
 // Bump ?v=, PAGE_V and VERSION in swing.js to the PR number on every change, so browsers never mix a new page with old cached code and the page shows what is being tested.
-import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing, impactFromClub, gradeHandsThigh, HANDS_THIGH_TARGETS } from './swing.js?v=52';
-import { VERSION } from './swing.js?v=52';
-const PAGE_V = 52; // the merged PR number of this page; bump with ?v= on every change
+import { analyzeRun, setupCheck, detectView, metricsFor, PROFILE, targetText, clubMetrics, shaftLean, gradeLean, LEAN_TARGETS, remeasureSwing, impactFromClub, gradeHandsThigh, HANDS_THIGH_TARGETS } from './swing.js?v=53';
+import { VERSION } from './swing.js?v=53';
+const PAGE_V = 53; // the merged PR number of this page; bump with ?v= on every change
 const notMeasured = (view) => { const here = new Set(metricsFor(view).map((x) => x.key)); return metricsFor(view === 'behind' ? 'front' : 'behind').filter((x) => !here.has(x.key)).map((x) => x.name) };
-import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=52';
+import { PLAYBOOK, PRINCIPLES, SOURCES, SLICE_CAUSES, sliceCheck, playbookText } from './playbook.js?v=53';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 $('#ver').textContent = `Version: PR ${PAGE_V}${VERSION === PAGE_V ? '' : ` (analysis code is PR ${VERSION}: press Ctrl+Shift+R to refresh)`}`;
@@ -284,6 +284,8 @@ async function getPose() {
   return poseLm;
 }
 const status = (t) => { $('#vstatus').textContent = t };
+const GUARD_BTN = '<div class="bar" style="margin-top:8px"><button type="button" id="guardBtn">Show the numbers anyway</button></div>';
+let guardOff = false; // true after the person taps Show the numbers anyway: no cut or timing guard for this clip
 const seek = (t) => new Promise((r) => { const f = () => { clearTimeout(to); vid.removeEventListener('seeked', f); r() }; const to = setTimeout(f, 3000); vid.addEventListener('seeked', f); vid.currentTime = t });
 let shownVt = null; // media time of the video frame actually on screen, from the browser itself
 if (vid.requestVideoFrameCallback) { const track = (now, md) => { shownVt = md.mediaTime; vid.requestVideoFrameCallback(track) }; vid.requestVideoFrameCallback(track) }
@@ -438,6 +440,7 @@ async function analyze(file, slowOverride, opts = {}) {
   try { return await analyzeInner(file, slowOverride, opts) } finally { $('#cancelBtn').classList.add('hide') }
 }
 async function analyzeInner(file, slowOverride, opts) {
+  guardOff = false;
   cancelAnimationFrame(drawState.raf); keyframes = null; cur = null;
   $('#drop').classList.add('hide'); $('#stage').classList.remove('hide'); $('#prog').classList.remove('hide');
   ['#review', '#swingPick', '#scoreCard', '#prio', '#slice', '#viewAsk', '#setupNotes', '#swingAI'].forEach((s) => $(s).classList.add('hide'));
@@ -526,13 +529,13 @@ async function analyzeInner(file, slowOverride, opts) {
       const f = { t: vt / slow, vt, lm: p }; frames.push(f); clubStep(p, f);
       if (++done % 10 === 0) { $('#prog i').style.width = (30 * (dur / slow > 8) + done / totalN * (100 - 30 * (dur / slow > 8))) + '%'; status(`Tracking your swing: frame ${done} of ${totalN}…`); drawFrame(p) }
     }
-    const res = analyzeRun(frames, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1), fill: crop ? crop.h : 1 });
+    const res = analyzeRun(frames, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1), fill: crop ? crop.h : 1, guard: !guardOff });
     runs.push({ frames, rows: frames.filter((f) => f.lm), ...res });
   }
   let speedNote = '';
-  const analyseAll = (sl) => runs.forEach((run) => { run.frames.forEach((f) => { f.t = f.vt / sl }); Object.assign(run, analyzeRun(run.frames, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1), fill: crop ? crop.h : 1 })); run.rows = run.frames.filter((f) => f.lm) });
+  const analyseAll = (sl) => runs.forEach((run) => { run.frames.forEach((f) => { f.t = f.vt / sl }); Object.assign(run, analyzeRun(run.frames, { hand, view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1), fill: crop ? crop.h : 1, guard: !guardOff })); run.rows = run.frames.filter((f) => f.lm) });
   analyseAll(slow);
-  if (!runs.some((r) => r.swings.length)) { // maybe the video is slowed down and the speed setting is wrong
+  if (!runs.some((r) => r.swings.length) && !runs.some((r) => r.cut)) { // maybe the video is slowed down (not when the clip cuts to another shot: retrying only finds a false swing) and the speed setting is wrong
     for (const sl of [2, 4, 8].filter((x) => x !== slow)) { analyseAll(sl); if (runs.some((r) => r.swings.length)) { speedNote = `No swing was found at the Video speed you chose, but one fits a video slowed ${sl}×. Set Video speed to match so the tempo numbers are right.`; slow = sl; break } }
     if (!speedNote) analyseAll(slow);
   }
@@ -542,7 +545,7 @@ async function analyzeInner(file, slowOverride, opts) {
     r.swings = (r.swings || []).map((sw) => {
       const C = clubMetrics(rows, sw.idx, { hand, view, S: r.s?.S || 0.25 }); if (!C?.ok) return sw;
       const k = impactFromClub(C.pts, rows, sw.base); if (k == null || k === sw.idx.impact) return sw;
-      const again = remeasureSwing(r.s, rows, sw.base, k, { view, fill: crop ? crop.h : 1 }); return again ? Object.assign(again, { impactFrom: 'club' }) : sw;
+      const again = remeasureSwing(r.s, rows, sw.base, k, { view, fill: crop ? crop.h : 1, guard: !guardOff }); return again ? Object.assign(again, { impactFrom: 'club' }) : sw;
     });
   });
   $('#prog').classList.add('hide');
@@ -558,7 +561,10 @@ function showResults(runs, { slow, hand, view, fileFps, fpsA, speedNote = '' }) 
   // when the camera looks like the other view, ask instead of repeating it as a setup note
   const notes = setupCheck(allFrames, hand, view, crop ? crop.h : 1).filter((n) => !(mismatch && /camera may be/.test(n)));
   if (runs.some((r) => r.frames.cameraMoved)) notes.unshift('The camera moved during this recording, so the clubhead was not tracked, and head and hip movement numbers may be off. Put the phone on a tripod or prop it up.');
-  clip = { runs, swings, slow, hand, view, fileFps, fpsA, speedNote, notes: [...(speedNote ? [speedNote] : []), ...notes], all: allFrames.slice().sort((x, y) => x.vt - y.vt) };
+  const guardNotes = [];
+  for (const r of runs) if (r.cut) guardNotes.push(`The clip cuts to another shot at ${r0(r.cut.t * 10) / 10} s of the video, so only the part ${r.cut.keep === 'before' ? 'before' : 'after'} the cut was analysed.`);
+  if (swings.some((sw) => sw.guarded)) guardNotes.push('The downswing looks impossibly short, so the rows that read impact are blanked. The clip may end before the downswing or cut to another shot: film the whole swing in one take.');
+  clip = { runs, swings, slow, hand, view, fileFps, fpsA, speedNote, guardShown: guardNotes.length > 0 && !guardOff, notes: [...(speedNote ? [speedNote] : []), ...guardNotes, ...notes], all: allFrames.slice().sort((x, y) => x.vt - y.vt) };
   ['#scoreCard', '#power', '#prio', '#slice', '#setupNotes', '#swingAI'].forEach((x) => $(x).classList.add('hide'));
   const va = $('#viewAsk');
   if (mismatch) {
@@ -569,18 +575,24 @@ function showResults(runs, { slow, hand, view, fileFps, fpsA, speedNote = '' }) 
     va.classList.remove('hide');
   } else va.classList.add('hide');
   $('#review').classList.remove('hide');
-  if (clip.notes.length) { $('#setupNotes').innerHTML = clip.notes.map((n) => `<div class="warn">${esc(n)}</div>`).join(''); $('#setupNotes').classList.remove('hide') }
-  if (!swings.length) { status('No full swing found. Make sure the whole body and club are in frame, and set "Video speed" if this is a slowed-down slow-motion video.'); return }
+  if (clip.notes.length) { $('#setupNotes').innerHTML = clip.notes.map((n) => `<div class="warn">${esc(n)}</div>`).join('') + (clip.guardShown ? GUARD_BTN : ''); $('#setupNotes').classList.remove('hide') }
+  if (!swings.length) { const cutRun = runs.find((r) => r.cut); status(cutRun ? `No full swing found: the clip cuts to another shot at ${r0(cutRun.cut.t * 10) / 10} s, before the downswing. Film the whole swing in one take, or tap Show the numbers anyway.` : 'No full swing found. Make sure the whole body and club are in frame, and set "Video speed" if this is a slowed-down slow-motion video.'); return }
   $('#swingPick').innerHTML = swings.length > 1 ? `<span class="note">Swings found:</span>` + swings.map((s, i) => `<button type="button" data-sw="${i}" aria-pressed="${i === 0}">Swing ${i + 1}</button>`).join('') : '';
   $('#swingPick').classList.toggle('hide', swings.length < 2);
   status(`Found ${swings.length} swing${swings.length > 1 ? 's' : ''}. Tracked at ${r0(swings[0]?.metrics?.realFps ?? fpsA / slow)} real frames per second${swings[0]?.metrics?.realFps < 0.8 * fpsA / slow ? ` (${r0(fpsA / slow)} with repeated frames)` : ''}.`);
   selectSwing(0);
 }
+$('#setupNotes').addEventListener('click', (e) => {
+  if (e.target.id !== 'guardBtn' || !clip) return;
+  guardOff = true;
+  clip.runs.forEach((run) => { Object.assign(run, analyzeRun(run.frames, { hand: clip.hand, view: clip.view, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1), fill: crop ? crop.h : 1, guard: false })); run.rows = run.frames.filter((f) => f.lm) });
+  showResults(clip.runs, clip);
+});
 $('#viewAsk').addEventListener('click', (e) => {
   const b = e.target.closest('[data-v]'); if (!b || !clip) return;
   const v = b.dataset.v; settings.view = v; $('#view').value = v; localStorage.setItem(SKEY, JSON.stringify(settings)); tip();
   if (v === clip.view) { $('#viewAsk').classList.add('hide'); return }
-  clip.runs.forEach((run) => { Object.assign(run, analyzeRun(run.frames, { hand: clip.hand, view: v, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1), fill: crop ? crop.h : 1 })); run.rows = run.frames.filter((f) => f.lm) });
+  clip.runs.forEach((run) => { Object.assign(run, analyzeRun(run.frames, { hand: clip.hand, view: v, ar: (vid.videoWidth || 1) / (vid.videoHeight || 1), fill: crop ? crop.h : 1, guard: !guardOff })); run.rows = run.frames.filter((f) => f.lm) });
   showResults(clip.runs, { ...clip, view: v });
   if (!$('#viewAsk').classList.contains('hide') && clip.view === v) $('#viewAsk').classList.add('hide');
 });
@@ -668,7 +680,7 @@ function renderScore(sw) {
   const missTxt = `<div class="note" style="margin-top:8px">Not measured from this view (film ${other} for these): ${esc(miss.join(', ').toLowerCase())}${clip.view === 'behind' ? ', arm bends, ball position and clubhead speed' : ''}.</div>`;
   const sl = sliceCheck(m, g), sb = $('#slice'); sb.classList.remove('hide');
   sb.innerHTML = `<h3 style="margin-bottom:6px">Slice check</h3>` + (sl.length ? `<ul style="margin:0;padding-left:20px">${sl.map((c) => `<li>${esc(c.name)}</li>`).join('')}</ul>` : `<span class="muted">None of the slice causes the app can see in this view showed up.</span>`) + missTxt;
-  if (sw.warnings.length) { $('#setupNotes').innerHTML = [...clip.notes, ...sw.warnings].map((n) => `<div class="warn">${esc(n)}</div>`).join(''); $('#setupNotes').classList.remove('hide') }
+  if (sw.warnings.length) { $('#setupNotes').innerHTML = [...clip.notes, ...sw.warnings].map((n) => `<div class="warn">${esc(n)}</div>`).join('') + (clip.guardShown ? GUARD_BTN : ''); $('#setupNotes').classList.remove('hide') }
   const pw = $('#power'), pg = (k) => (GRADE[g[k]] || '–');
   if (clip.view === 'front' && (m.trailArmSpeed != null || m.trailArmImpactDeg != null)) {
     pw.classList.remove('hide');
@@ -891,7 +903,7 @@ function setBig(on) { $('#stage').classList.toggle('big', on); $('#rvBig').textC
 $('#rvBig').addEventListener('click', () => setBig(!$('#stage').classList.contains('big')));
 function setImpact(k) { // re-measure the swing with impact on frame row k, or back to the automatic frame
   const rows = cur.run.rows, i = clip.swings.indexOf(cur);
-  const r = remeasureSwing(cur.run.s, rows, cur.base, k, { view: clip.view, fill: crop ? crop.h : 1 });
+  const r = remeasureSwing(cur.run.s, rows, cur.base, k, { view: clip.view, fill: crop ? crop.h : 1, guard: !guardOff });
   if (!r) { status('Impact has to be after the top and before the finish of this swing.'); return }
   Object.assign(cur, r, { club: null, smooth: null }); cur.manualImpact = k !== cur.autoImpact; selectSwing(i, true);
 }
